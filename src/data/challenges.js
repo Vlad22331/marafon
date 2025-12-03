@@ -367,7 +367,78 @@ export const FULL_CHALLENGES = [
       
       return { serverType, hasWaf };
     }
-  }
+  },
+    // ============================================
+  // 21. BRUTE FORCE PIN: ПОСЛІДОВНІСТЬ
+  // ============================================
+  {
+    id: 'pin-seq',
+    category: 'pin-seq',
+    title: 'Brute Force PIN: послідовність',
+    description: 'Визнач правильну послідовність натискань PIN-кодів на трьох етапах.',
+    generateSystem: () => {
+      const generatePin = () => {
+        const n = Math.floor(Math.random() * 10000); // 0000–9999
+        return n.toString().padStart(4, '0');
+      };
+
+      const genStage = () => ({
+        display: randomFrom([1, 2, 3, 4]),
+        pins: [generatePin(), generatePin(), generatePin(), generatePin()]
+      });
+
+      return {
+        // Три етапи, кожен з дисплеєм і чотирма PIN'ами
+        stages: [genStage(), genStage(), genStage()]
+        // Очікувану послідовність позицій обчислюватиме валідатор за правилами мануалу
+      };
+    }
+  },
+  // ============================================
+  // 22. COOKIE-ЛАНЦЮГ
+  // ============================================
+  {
+    id: 'cookie-chain',
+    category: 'cookie-chain',
+    title: 'Cookie-ланцюг',
+    description: 'Зміни три послідовні cookie так, щоб досягти потрібного стану доступу.',
+    generateSystem: () => {
+      const scenarios = [
+        {
+          // Спочатку змінюється role, потім access
+          cookies: [
+            'Set-Cookie: role=user; Path=/; HttpOnly; Secure',   // COOKIE #1
+            'Set-Cookie: access=basic; Path=/; HttpOnly',        // COOKIE #2
+            'Set-Cookie: session=xyz; Path=/; HttpOnly'          // COOKIE #3
+          ],
+          scenario: 'role-then-access'
+        },
+        {
+          // Спочатку змінюється access, потім role
+          cookies: [
+            'Set-Cookie: access=limited; Path=/; HttpOnly; Secure',
+            'Set-Cookie: role=user; Path=/; Secure',
+            'Set-Cookie: session=abc; Path=/; HttpOnly'
+          ],
+          scenario: 'access-then-role'
+        },
+        {
+          // Жоден role/access на початку не змінюється → гілка priority/maintenance
+          cookies: [
+            'Set-Cookie: session=abc123; Path=/; Secure',
+            'Set-Cookie: pref=dark; Path=/; SameSite=Lax',
+            'Set-Cookie: session=zzz; Path=/; HttpOnly'
+          ],
+          scenario: 'no-role-access'
+        }
+      ];
+
+      return randomFrom(scenarios);
+    }
+  },
+
+
+
 ];
 
 /**

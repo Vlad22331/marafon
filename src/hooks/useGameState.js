@@ -43,7 +43,7 @@ export const useGameState = () => {
 
     if (isCorrect) {
       setFeedback(`✅ Доступ надано! Прапор: FLAG{${challenge.id}_pwned}`);
-      
+
       setTimeout(() => {
         if (currentChallenge < challenges.length - 1) {
           // Перехід до наступного модуля
@@ -63,7 +63,7 @@ export const useGameState = () => {
       const newLives = lives - 1;
       setLives(newLives);
       setFeedback('❌ Доступ заборонено! Невірний payload / значення.');
-      
+
       if (newLives === 0) {
         setGameState('defeat');
       }

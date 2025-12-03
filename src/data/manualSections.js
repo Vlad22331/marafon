@@ -1,17 +1,17 @@
 // src/data/manualSections.js
 
 /**
- * Мануал для аналітика - всі 20 модулів з правилами
+ * Мануал для аналітика - всі модулі з правилами
  * Кожна секція містить:
  * - category: тип модуля
  * - title: заголовок
  * - color: колір для UI (Tailwind класи)
- * - content: JSX-подібна структура з правилами
+ * - rules: масив правил (рядки або об’єкти з condition/nested/payload)
  */
 
 export const MANUAL_SECTIONS = [
   // ============================================
-  // 1. URL ПАРАМЕТРИ
+  // 1. URL ПАРАМЕТРИ (ОНОВЛЕНО)
   // ============================================
   {
     category: 'url',
@@ -19,17 +19,34 @@ export const MANUAL_SECTIONS = [
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'Хакер бачить повний URL. Твоє завдання — сказати, як його змінити.',
-      'Якщо є admin=false → замінити на admin=true',
-      'Якщо є role=user → замінити на role=admin',
-      'Якщо є mode=guest/basic → замінити на mode=superuser/pro',
-      'Якщо є access=limited → замінити на access=full/root',
-      'Хакер має ввести ПОВНИЙ новий URL, не лише значення.'
+      'Модуль показує повний URL з протоколом, шляхом і параметрами. Змінюй тільки частину після "?".',
+      'Спочатку визнач кількість параметрів у рядку запиту (після "?") та протокол (HTTP або HTTPS).',
+      {
+        condition: 'Якщо параметрів БІЛЬШЕ 2 АБО протокол HTTPS:',
+        nested: [
+          { text: 'Якщо є admin=false → замінити на admin=true.' },
+          { text: 'Якщо є role=user → замінити на role=admin.' },
+          { text: 'Інакше → додати (або змінити існуючий) параметр debug=1.' }
+        ]
+      },
+      {
+        condition: 'Якщо параметрів 1–2 І протокол HTTP:',
+        nested: [
+          { text: 'Якщо є mode=guest або mode=basic → замінити на mode=superuser.' },
+          { text: 'Якщо є access=limited → замінити на access=root.' },
+          { text: 'Інакше → додати elevated=true в кінець рядка запиту.' }
+        ]
+      },
+      {
+        condition: 'Якщо параметрів НЕМАЄ:',
+        payload: 'Додати ?bypass=admin в кінець URL.'
+      },
+      'Відповідь: повний оновлений URL.'
     ]
   },
 
   // ============================================
-  // 2. HTML КОМЕНТАР
+  // 2. HTML КОМЕНТАР (ОНОВЛЕНО)
   // ============================================
   {
     category: 'html',
@@ -37,15 +54,35 @@ export const MANUAL_SECTIONS = [
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'Хакер бачить фрагмент HTML-коду з коментарем.',
-      'Шукай у коментарі текст типу: "TODO: прибрати хардкод: ..."',
-      'Усе, що йде після цього — пароль.',
-      'Скажи хакеру ввести саме цей пароль.'
+      'Модуль показує фрагмент HTML-коду з тегами і коментарями.',
+      'Порахуй кількість рядків коду й перевір, чи є атрибут id у будь-якому тегі.',
+      {
+        condition: 'Якщо рядків коду БІЛЬШЕ 5 І є атрибут id:',
+        nested: [
+          { text: 'Знайди коментар з текстом "TODO:" або "FIXME:".' },
+          { text: 'Пароль — це ТРЕТЄ СЛОВО після двокрапки.' }
+        ]
+      },
+      {
+        condition: 'Якщо рядків коду 3–5 АБО немає атрибута id:',
+        nested: [
+          { text: 'Знайди коментар з текстом "DEBUG:".' },
+          { text: 'Пароль — це ВСЕ після двокрапки до кінця коментаря.' }
+        ]
+      },
+      {
+        condition: 'Якщо рядків коду МЕНШЕ 3:',
+        nested: [
+          { text: 'Знайди коментар з текстом "PASSWORD:" або "PASS:".' },
+          { text: 'Пароль — це все після двокрапки, але БЕЗ ЦИФР (цифри повністю видаляються).' }
+        ]
+      },
+      'Пароль вводиться без лапок і без <!-- -->.'
     ]
   },
 
   // ============================================
-  // 3. COOKIE
+  // 3. COOKIE (ОНОВЛЕНО)
   // ============================================
   {
     category: 'cookie',
@@ -53,9 +90,39 @@ export const MANUAL_SECTIONS = [
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'Хакер бачить заголовок Set-Cookie.',
-      'Якщо роль/доступ = user/basic/limited → потрібно admin/pro/root.',
-      'Формат відповіді: role=admin, access=root і т.п.'
+      'Модуль показує заголовок Set-Cookie з параметрами сесії.',
+      {
+        condition: 'Якщо є прапорці HttpOnly І Secure:',
+        nested: [
+          { text: 'Якщо role=user → змінити значення на role=superadmin.' },
+          { text: 'Якщо access=basic або access=limited → змінити значення на access=unrestricted.' },
+          { text: 'Якщо SameSite=Lax → змінити на SameSite=None.' },
+          { text: 'Якщо жодне з попередніх не застосовується → додати параметр privilege=high.' }
+        ]
+      },
+      {
+        condition: 'Якщо є ТІЛЬКИ HttpOnly (без Secure):',
+        nested: [
+          { text: 'Якщо role=user → змінити на role=admin.' },
+          { text: 'Якщо access=basic → змінити на access=pro.' },
+          { text: 'Якщо access=limited → змінити на access=root.' }
+        ]
+      },
+      {
+        condition: 'Якщо HttpOnly НЕМАЄ:',
+        nested: [
+          { text: 'Порахуй кількість символів ";" (крапка з комою) у cookie.' },
+          { text: 'Якщо кількість ПАРНА → відповідь має містити role=admin (створи або зміни це поле).' },
+          { text: 'Якщо кількість НЕПАРНА → відповідь має містити access=root (створи або зміни це поле).' }
+        ]
+      },
+      {
+        condition: 'Якщо імʼя cookie містить "test" або "beta":',
+        nested: [
+          { text: 'Додатково вважай, що треба додати env=prod.' }
+        ]
+      },
+      'Формат відповіді в грі зазвичай короткий: role=admin або access=root (якщо модуль не просить повну cookie).'
     ]
   },
 
@@ -68,7 +135,7 @@ export const MANUAL_SECTIONS = [
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'Хакер бачить: BACKEND (MySQL/PostgreSQL/MSSQL) і SERVER ID.',
+      'Модуль показує BACKEND (MySQL/PostgreSQL/MSSQL) і SERVER ID.',
       {
         condition: "Якщо BACKEND = MySQL І SERVER ID містить літеру 'A':",
         payload: "admin' OR '1'='1'--"
@@ -97,7 +164,7 @@ export const MANUAL_SECTIONS = [
     color: 'yellow-300',
     borderColor: 'yellow-700',
     rules: [
-      'Запитай: OS, SHELL, PERMISSIONS.',
+      'Модуль імітує утиліту резервного копіювання з параметрами OS, SHELL, PERMISSIONS.',
       {
         condition: 'Якщо OS = Linux І SHELL = Bash:',
         nested: [
@@ -131,9 +198,7 @@ export const MANUAL_SECTIONS = [
     color: 'red-400',
     borderColor: 'red-700',
     rules: [
-      'Запитай у хакера серійний номер.',
-      'Літери = позиція в алфавіті (A=1, B=2, K=11 ...)',
-      'Цифри = їх значення',
+      'Склей серійний номер у число: літери = позиція в алфавіті (A=1, B=2, K=11 ...), цифри = їх значення.',
       'Сума = сума всіх символів.',
       'Далі:',
       {
@@ -156,13 +221,13 @@ export const MANUAL_SECTIONS = [
     color: 'yellow-300',
     borderColor: 'yellow-700',
     rules: [
-      'Поле пошуку, параметр виводиться без екранування.',
-      'Можливі payloadи:',
+      'Модуль імітує поле вводу, значення якого відображається на сторінці.',
+      'Якщо фільтрів немає – можна використати <script>alert(1)</script>.',
       {
         payload: '<script>alert(1)</script>'
       },
       {
-        text: 'Або:',
+        text: 'Якщо тег <script> блокується, але HTML не екранується:',
         payload: '"><img src=x onerror=alert(1)>'
       }
     ]
@@ -177,10 +242,10 @@ export const MANUAL_SECTIONS = [
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'Хакер бачить URL типу /profile?id=5.',
+      'URL містить параметр id або user_id.',
       'Адмін зазвичай має id=1.',
-      'Скажи хакеру змінити id на 1.',
-      'Він вводить повний новий URL.'
+      'Змінити id (або user_id) так, щоб воно вказувало на адміністратора (як правило, 1).',
+      'Вводиться повний оновлений URL.'
     ]
   },
 
@@ -193,9 +258,9 @@ export const MANUAL_SECTIONS = [
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'Хакер бачить payload з "role":"user".',
-      'Поясни, що потрібно замінити role=user на role=admin.',
-      'У грі достатньо, щоб у введенні було role і admin.'
+      'Модуль показує розкодовку JWT-токена (header + payload).',
+      'Якщо є "role":"user" → змінити значення на "role":"admin".',
+      'У спрощеному варіанті гри достатньо, щоб у відповіді явно була пара role=admin.'
     ]
   },
 
@@ -224,7 +289,7 @@ export const MANUAL_SECTIONS = [
     color: 'purple-400',
     borderColor: 'purple-700',
     rules: [
-      'Хакер бачить CSRF token, його довжину та перший символ.',
+      'Модуль показує CSRF token, його довжину та перший символ.',
       {
         condition: 'Якщо токен 32+ символи І починається з A-F (hex):',
         payload: 'csrf_token=00000000000000000000000000000000'
@@ -237,7 +302,7 @@ export const MANUAL_SECTIONS = [
         condition: 'Якщо токен тільки цифри:',
         payload: 'csrf_token=12345'
       },
-      'Інакше просто видали параметр csrf_token.'
+      'Інакше параметр csrf_token просто видаляється із запиту.'
     ]
   },
 
@@ -250,7 +315,7 @@ export const MANUAL_SECTIONS = [
     color: 'orange-400',
     borderColor: 'orange-700',
     rules: [
-      'Запитай: INTERNAL NETWORK, FIREWALL STATUS, PORT.',
+      'Модуль дозволяє ввести URL, який сервер виконає замість користувача.',
       {
         condition: 'Якщо INTERNAL NETWORK = ENABLED:',
         payload: 'http://localhost/admin'
@@ -275,7 +340,7 @@ export const MANUAL_SECTIONS = [
     color: 'pink-400',
     borderColor: 'pink-700',
     rules: [
-      'Запитай: PARSER VERSION і VALIDATION.',
+      'Модуль приймає XML і показує PARSER VERSION та VALIDATION.',
       {
         condition: 'Якщо VERSION < 2.0 І VALIDATION = disabled:',
         payload: '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>'
@@ -284,7 +349,7 @@ export const MANUAL_SECTIONS = [
         condition: 'Інакше:',
         payload: '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "php://filter/resource=flag.txt">]>'
       },
-      'Потім додати &xxe; у XML.'
+      'Потім у XML вставити &xxe; у потрібне поле.'
     ]
   },
 
@@ -297,13 +362,13 @@ export const MANUAL_SECTIONS = [
     color: 'cyan-400',
     borderColor: 'cyan-700',
     rules: [
-      'Запитай: DIRECTORY TYPE.',
+      'Модуль формує LDAP-фільтр для пошуку в директорії.',
       {
-        condition: 'Якщо Active Directory:',
+        condition: 'Якщо DIRECTORY TYPE = Active Directory:',
         payload: '*)(objectClass=*'
       },
       {
-        condition: 'Якщо OpenLDAP:',
+        condition: 'Якщо DIRECTORY TYPE = OpenLDAP:',
         payload: 'admin)(&(password=*'
       },
       {
@@ -322,13 +387,13 @@ export const MANUAL_SECTIONS = [
     color: 'lime-400',
     borderColor: 'lime-700',
     rules: [
-      'Запитай: чи приймає JSON.',
+      'Модуль працює поверх MongoDB.',
       {
-        condition: 'Якщо приймає JSON:',
+        condition: 'Якщо поле приймає JSON:',
         payload: '{"$gt": ""} або {"$ne": "wrongpass"}'
       },
       {
-        condition: 'Якщо звичайний текст:',
+        condition: 'Якщо тільки звичайний текст:',
         payload: "admin'||'1'=='1"
       }
     ]
@@ -343,11 +408,11 @@ export const MANUAL_SECTIONS = [
     color: 'rose-400',
     borderColor: 'rose-700',
     rules: [
-      'Запитай: TEMPLATE ENGINE.',
+      'Модуль відображає введене значення через template engine.',
       {
         condition: 'Якщо Jinja2 (Python):',
         text: 'Спочатку тест: {{7*7}}',
-        extra: 'Якщо працює, використай config або os для RCE'
+        extra: 'Якщо працює, далі можна цілитися в конфіги/OS.'
       },
       {
         condition: 'Якщо Twig (PHP):',
@@ -369,7 +434,7 @@ export const MANUAL_SECTIONS = [
     color: 'teal-400',
     borderColor: 'teal-700',
     rules: [
-      'Хакер бачить JSON-відповідь сервера з полями.',
+      'Модуль показує JSON-відповідь сервера з полями користувача.',
       {
         condition: 'Якщо є "role":"user" →',
         payload: 'role=admin'
@@ -394,7 +459,7 @@ export const MANUAL_SECTIONS = [
     color: 'violet-400',
     borderColor: 'violet-700',
     rules: [
-      'Для будь-якого фреймворку:',
+      'JSON обʼєкт буде злитий у глобальний JavaScript-обʼєкт.',
       {
         payload: '{"__proto__": {"isAdmin": true}}'
       },
@@ -414,14 +479,14 @@ export const MANUAL_SECTIONS = [
     color: 'sky-400',
     borderColor: 'sky-700',
     rules: [
-      'Запитай: чи підтримується X-Forwarded-For.',
+      'Модуль працює з заголовками, що впливають на обмеження за IP.',
       {
-        condition: 'Якщо так:',
+        condition: 'Якщо X-Forwarded-For підтримується:',
         payload: 'X-Forwarded-For: 1.2.3.4',
-        extra: '(змінюй IP кожен раз)'
+        extra: '(у грі IP можна міняти на кожен запит)'
       },
       {
-        condition: 'Інакше спробуй:',
+        condition: 'Якщо ні:',
         payload: 'X-Originating-IP: 5.6.7.8',
         extra: 'або зміни User-Agent'
       }
@@ -437,18 +502,101 @@ export const MANUAL_SECTIONS = [
     color: 'amber-400',
     borderColor: 'amber-700',
     rules: [
-      'Запитай: SERVER TYPE, WAF.',
+      'Модуль змушує сервер вставити рядок після шляху з URL.',
       {
         condition: 'Якщо WAF = ENABLED:',
         payload: '/home%0aSet-Cookie:admin=true',
-        extra: '(тільки \\n)'
+        extra: '(інʼєкція тільки через \\n / LF)'
       },
       {
-        condition: 'Інакше CRLF injection:',
+        condition: 'Інакше CRLF інʼєкція:',
         payload: '/home%0d%0aSet-Cookie:%20admin=true'
       }
     ]
+  },
+
+  // ============================================
+  // 21. BRUTE FORCE PIN: ПОСЛІДОВНІСТЬ
+  // ============================================
+  {
+    category: 'pin-seq',
+    title: 'BRUTE FORCE PIN: ПОСЛІДОВНІСТЬ',
+    color: 'indigo-400',
+    borderColor: 'indigo-700',
+    rules: [
+      'Модуль складається з трьох етапів. На кожному етапі є дисплей (число 1–4) і чотири PIN-коди, розташовані на позиціях 1–4.',
+      'На кожному етапі натискається один PIN за правилами нижче. Будь-яка помилка повертає модуль на Етап 1.',
+      {
+        condition: 'ЕТАП 1:',
+        nested: [
+          { text: 'Якщо дисплей = 1 → натиснути PIN на позиції 2.' },
+          { text: 'Якщо дисплей = 2 → натиснути PIN на позиції 4.' },
+          { text: 'Якщо дисплей = 3 → натиснути найбільший за значенням PIN (при однакових значеннях — найлівіший).' },
+          { text: 'Якщо дисплей = 4 → натиснути найменший за значенням PIN (при однакових значеннях — найлівіший).' }
+        ]
+      },
+      {
+        condition: 'ЕТАП 2:',
+        nested: [
+          { text: 'Якщо дисплей = 1 → натиснути PIN на тій самій позиції, що й на Етапі 1.' },
+          { text: 'Якщо дисплей = 2 → натиснути PIN з тим самим значенням, що й на Етапі 1 (якщо кілька — найлівіший).' },
+          { text: 'Якщо дисплей = 3 → натиснути PIN на позиції 1.' },
+          { text: 'Якщо дисплей = 4 → натиснути PIN на позиції, що дорівнює числу на дисплеї Етапу 1.' }
+        ]
+      },
+      {
+        condition: 'ЕТАП 3:',
+        nested: [
+          { text: 'Якщо дисплей = 1 → натиснути PIN з тим самим значенням, що й на Етапі 2 (якщо кілька — найлівіший).' },
+          { text: 'Якщо дисплей = 2 → натиснути PIN на тій самій позиції, що й на Етапі 2.' },
+          { text: 'Якщо дисплей = 3 → натиснути PIN на позиції, що дорівнює числу на дисплеї Етапу 2.' },
+          { text: 'Якщо дисплей = 4 → натиснути PIN з тим самим значенням, що й на Етапі 1.' }
+        ]
+      },
+      'Відповідь у грі: три числа від 1 до 4 (позиції натискань на Етапах 1–3), розділені пробілами, наприклад: "2 4 1".'
+    ]
+  },
+
+  // ============================================
+  // 22. COOKIE-ЛАНЦЮГ
+  // ============================================
+  {
+    category: 'cookie-chain',
+    title: 'COOKIE-ЛАНЦЮГ',
+    color: 'emerald-400',
+    borderColor: 'emerald-700',
+    rules: [
+      'Модуль складається з трьох послідовних заголовків Set-Cookie: COOKIE #1, COOKIE #2, COOKIE #3.',
+      'Після кожного редагування модуль переходить до наступного COOKIE. Помилка на будь-якому кроці повертає до COOKIE #1.',
+      {
+        condition: 'COOKIE #1:',
+        nested: [
+          { text: 'Якщо є role=user → змінити на role=admin. Запам’ятати, що змінювалось поле role.' },
+          { text: 'Інакше, якщо є access=basic або access=limited → змінити на access=root. Запам’ятати, що змінювалось поле access.' },
+          { text: 'Інакше → додати в кінець "; priority=high". Запам’ятати, що змінювалось поле priority.' }
+        ]
+      },
+      {
+        condition: 'COOKIE #2:',
+        nested: [
+          { text: 'Якщо на COOKIE #1 змінювалось role → у COOKIE #2 встановити access=unrestricted (змінити існуюче або додати нове поле access=unrestricted).' },
+          { text: 'Якщо на COOKIE #1 змінювалось access → у COOKIE #2 встановити role=superadmin (змінити існуюче або додати нове поле role=superadmin).' },
+          { text: 'Якщо на COOKIE #1 змінювалось будь-що інше → додати прапорці HttpOnly і Secure, якщо їх немає.' }
+        ]
+      },
+      {
+        condition: 'COOKIE #3:',
+        nested: [
+          { text: 'Якщо на будь-якій попередній хвилі змінювалось поле role → у COOKIE #3 встановити role=superadmin (перезаписати, якщо є).' },
+          { text: 'Якщо на будь-якій попередній хвилі змінювалось поле access → у COOKIE #3 встановити access=root.' },
+          { text: 'Якщо змінювалися і role, і access (на різних хвилях або разом) → додатково додати "; audit=enabled".' },
+          { text: 'Якщо ні role, ні access раніше не змінювались → перетворити COOKIE #3 на мінімальне значення: "maintenance=true" (інші параметри вважаються скинутими).' }
+        ]
+      },
+      'Відповідь у грі: фінальний вигляд третього заголовка Set-Cookie (COOKIE #3).'
+    ]
   }
+
 ];
 
 /**
