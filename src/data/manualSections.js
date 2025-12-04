@@ -12,673 +12,515 @@ export const MANUAL_SECTIONS = [
     rules: [
       'Кожен модуль працює за власним набором правил.',
       'У межах одного модуля читай правила ЗВЕРХУ ВНИЗ і виконуй ПЕРШЕ правило, яке підходить.',
-      'Якщо модуль має кілька етапів - інформація з попередніх етапів може бути важливою.'
+      'Якщо модуль має кілька етапів — інформація з попередніх етапів може бути важливою. Записуй позиції, значення й ключові параметри.',
+      'Аналітик ЧИТАЄ МАНУАЛ і диктує дії. Хакер ВИКОНУЄ тільки інструкції аналітика.'
     ]
   },
 
   // ============================================
-  // 1. URL ПАРАМЕТРИ
+  // 1. JWT: ЕСКАЛАЦІЯ РОЛІ
   // ============================================
   {
-    category: 'url',
-    title: '1. МОДУЛЬ «URL-ПАРАМЕТРИ»',
+    category: 'jwt-escalation',
+    title: '1. МОДУЛЬ «JWT: ЕСКАЛАЦІЯ РОЛІ»',
     color: 'green-400',
     borderColor: 'blue-800',
     rules: [
-      'На модулі показано повний URL з протоколом, шляхом і параметрами.',
-      'Визнач протокол: HTTP чи HTTPS.',
-      'Порахуй кількість параметрів після ? (розділених &).',
+      'Показано декодовані частини JWT: Header (alg, kid, typ) і Payload (sub, role, exp, інші поля).',
+      'Також показано SERVER PROFILE (STRICT / BALANCED / LEGACY).',
+      'Мета модуля — сконструювати токен, який дасть роль admin, використовуючи слабкі налаштування валідації підпису.',
       {
-        condition: 'Якщо параметрів НЕМАЄ (у URL немає ?):',
+        condition: 'Якщо PROFILE = STRICT:',
         nested: [
-          { text: 'Якщо шлях містить admin → додати ?override=superadmin&bypass=true' },
-          { text: 'Інакше → додати ?bypass=admin&debug=1' }
+          { text: 'У Header змінити alg на "none" незалежно від початкового значення.' },
+          { text: 'У Payload встановити role="admin".' },
+          { text: 'Якщо є isAdmin або admin зі значенням false → змінити на true.' }
         ]
       },
       {
-        condition: 'Якщо параметрів БІЛЬШЕ ТРЬОХ АБО протокол HTTPS:',
+        condition: 'Якщо PROFILE = LEGACY:',
         nested: [
-          { text: 'Якщо є admin=false → змінити на admin=true' },
-          { text: 'Інакше, якщо є isAdmin=false → змінити на isAdmin=true' },
-          { text: 'Інакше, якщо є role=user → змінити на role=admin' },
-          { text: 'Інакше, якщо є mode=guest або mode=basic → змінити на mode=superuser' },
-          { text: 'Інакше → додати параметр debug=1' }
+          { text: 'Так само змінити alg на "none".' },
+          { text: 'У Payload встановити role="admin".' },
+          { text: 'Якщо є isAdmin=false або admin=false → змінити на true.' }
         ]
       },
       {
-        condition: 'Якщо параметрів ВІД ОДНОГО ДО ТРЬОХ І протокол HTTP:',
+        condition: 'Якщо PROFILE = BALANCED:',
         nested: [
-          { text: 'Якщо є access=limited або access=basic → змінити на access=root' },
-          { text: 'Якщо будь-який параметр містить цифру 0 → додати &elevated=true' },
-          { text: 'Якщо шлях містить profile і є числовий параметр id → збільшити його значення на 1' },
-          { text: 'Інакше → додати в кінець &bypass=admin' }
+          { text: 'alg може залишатися HS256 (підпис поки не змінюється).' },
+          { text: 'У Payload встановити role="admin".' },
+          { text: 'Якщо є поле exp — збільшити його значення (наприклад, +1000).' },
+          { text: 'Якщо є isAdmin=false або admin=false → змінити на true.' }
         ]
       },
-      {
-        condition: 'Якщо в URL є підрядок "api":',
-        nested: [
-          { text: 'Якщо є параметр page= → змінити його значення на 0' },
-          { text: 'Якщо є параметр id= → змінити його значення на 1' }
-        ]
-      },
-      'Модуль знешкоджено, коли введено ПОВНИЙ оновлений URL.'
+      'Модуль знешкоджено, коли введено НОВИЙ JWT (або його декодовані частини) з роллю admin і потрібними змінами alg/exp згідно з PROFILE.'
     ]
   },
 
   // ============================================
-  // 2. HTML КОМЕНТАР
+  // 2. ЛАНЦЮГ СЕСІЙ (МОДУЛЬ НА ПАМʼЯТЬ)
   // ============================================
   {
-    category: 'html',
-    title: '2. МОДУЛЬ «HTML-КОМЕНТАР (ПАРОЛЬ)»',
-    color: 'green-400',
-    borderColor: 'blue-800',
+    category: 'session-chain',
+    title: '2. МОДУЛЬ «ЛАНЦЮГ СЕСІЙ»',
+    color: 'indigo-400',
+    borderColor: 'indigo-700',
     rules: [
-      'На модулі показано фрагмент HTML-коду: теги, атрибути та коментарі <!-- ... -->.',
-      'Порахуй, скільки рядків коду показано.',
-      'Визнач, чи є хоч один тег з атрибутом id.',
+      'Модуль складається з ПʼЯТИ ЕТАПІВ.',
+      'На кожному етапі показано число на дисплеї (від 1 до 4) і ЧОТИРИ токени (TKN-XX) у слотах 1–4.',
+      'На кожному етапі потрібно натиснути ОДИН слот.',
+      'Будь-яка помилка повертає модуль до Етапу 1.',
+      'На кожному етапі ЗАПАМʼЯТАЙ: позицію натиснутого слота, значення токена в цьому слоті й число на дисплеї.',
       {
-        condition: 'Якщо рядків БІЛЬШЕ 7 та Є атрибут id:',
+        condition: 'ЕТАП 1:',
         nested: [
-          { text: 'Знайти коментар, що містить TODO: або FIXME:' },
-          { text: 'Якщо в коментарі дві й більше двокрапки : — пароль це слово між ПЕРШОЮ І ДРУГОЮ двокрапками' },
-          { text: 'Якщо тільки одна двокрапка — пароль це ТРЕТЄ СЛОВО після двокрапки' }
+          { condition: 'Якщо дисплей = 1 або 2:', text: 'натиснути слот 2.' },
+          { condition: 'Якщо дисплей = 3:', text: 'натиснути слот 4.' },
+          { condition: 'Якщо дисплей = 4:', text: 'натиснути слот із НАЙМЕНШИМ значенням токена (якщо кілька — найлівіший).' }
         ]
       },
+      'Після Етапу 1: ЗАПИСАТИ позицію, значення токена й число на дисплеї.',
       {
-        condition: 'Якщо рядків ВІД 4 ДО 7 АБО атрибута id немає:',
+        condition: 'ЕТАП 2:',
         nested: [
-          { text: 'Знайти коментар із DEBUG:' },
-          { text: 'Якщо DEBUG: на початку коментаря — пароль це весь текст після двокрапки' },
-          { text: 'Якщо DEBUG всередині тексту — пароль це перше слово після DEBUG' }
+          { condition: 'Якщо дисплей = 1:', text: 'натиснути слот на ТІЙ САМІЙ ПОЗИЦІЇ, що й на Етапі 1.' },
+          { condition: 'Якщо дисплей = 2:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 1 (якщо кілька — найлівіший).' },
+          { condition: 'Якщо дисплей = 3:', text: 'натиснути слот 1.' },
+          { condition: 'Якщо дисплей = 4:', text: 'натиснути слот із номером, який дорівнює ЧИСЛУ НА ДИСПЛЕЇ ЕТАПУ 1.' }
         ]
       },
+      'Після Етапу 2 знову ЗАПИСАТИ позицію, значення токена й число на дисплеї.',
       {
-        condition: 'Якщо рядків МЕНШЕ 4:',
+        condition: 'ЕТАП 3:',
         nested: [
-          { text: 'Знайти коментар з PASSWORD:, PASS: або SECRET:' },
-          { text: 'Пароль — це все після двокрапки, але з цього тексту ПОВНІСТЮ ВИДАЛЯЮТЬСЯ ВСІ ЦИФРИ' },
-          { text: 'Пробіли на початку і в кінці видаляються' }
+          { condition: 'Якщо дисплей = 1:', text: 'натиснути слот на ТІЙ САМІЙ ПОЗИЦІЇ, що й на Етапі 2.' },
+          { condition: 'Якщо дисплей = 2:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 1.' },
+          { condition: 'Якщо дисплей = 3:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 2.' },
+          { condition: 'Якщо дисплей = 4:', text: 'натиснути слот із НАЙБІЛЬШИМ значенням токена.' }
         ]
       },
+      'Після Етапу 3 ЗАПИСАТИ позицію, значення токена й число на дисплеї.',
       {
-        condition: 'Якщо жоден із маркерів не знайдено:',
-        text: 'Взяти перший коментар зверху. Пароль — перше слово довжиною більше 5 символів.'
+        condition: 'ЕТАП 4:',
+        nested: [
+          { condition: 'Якщо дисплей = 1:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 3.' },
+          { condition: 'Якщо дисплей = 2:', text: 'натиснути слот на ТІЙ САМІЙ ПОЗИЦІЇ, що й на Етапі 1.' },
+          { condition: 'Якщо дисплей = 3:', text: 'натиснути слот на ТІЙ САМІЙ ПОЗИЦІЇ, що й на Етапі 2.' },
+          { condition: 'Якщо дисплей = 4:', text: 'натиснути слот на ТІЙ САМІЙ ПОЗИЦІЇ, що й на Етапі 3.' }
+        ]
       },
-      'Пароль вводиться без лапок і без <!-- -->.'
+      'Після Етапу 4 знову ЗАПИСАТИ позицію та значення токена.',
+      {
+        condition: 'ЕТАП 5 (ФІНАЛЬНИЙ):',
+        nested: [
+          { condition: 'Якщо дисплей = 1:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 2.' },
+          { condition: 'Якщо дисплей = 2:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 4.' },
+          { condition: 'Якщо дисплей = 3:', text: 'натиснути слот на ТІЙ САМІЙ ПОЗИЦІЇ, що й на Етапі 3.' },
+          { condition: 'Якщо дисплей = 4:', text: 'натиснути слот із ТИМ САМИМ ЗНАЧЕННЯМ, що й токен, обраний на Етапі 1.' }
+        ]
+      },
+      'Модуль знешкоджено, коли всі 5 етапів виконані без помилки.'
     ]
   },
 
   // ============================================
-  // 3. COOKIE
+  // 3. SQL INJECTION: МАТРИЦЯ ЛОГІНУ
   // ============================================
   {
-    category: 'cookie',
-    title: '3. МОДУЛЬ «COOKIE»',
-    color: 'green-400',
-    borderColor: 'blue-800',
-    rules: [
-      'Показано один заголовок Set-Cookie: зі значенням cookie.',
-      'Визнач, чи присутні прапорці HttpOnly, Secure, SameSite.',
-      'Знайди поля role, access, privilege (якщо вони є).',
-      {
-        condition: 'Якщо Є І HttpOnly, І Secure:',
-        nested: [
-          { text: 'якщо role=user → замінити на role=superadmin' },
-          { text: 'інакше, якщо access=basic або access=limited → замінити на access=unrestricted' },
-          { text: 'якщо SameSite=Lax → змінити на SameSite=None' },
-          { text: 'якщо жодна з умов не спрацювала → додати ; privilege=high' }
-        ]
-      },
-      {
-        condition: 'Якщо Є ТІЛЬКИ HttpOnly (без Secure):',
-        nested: [
-          { text: 'якщо role=user → змінити на role=admin' },
-          { text: 'якщо access=basic → змінити на access=pro' },
-          { text: 'якщо access=limited → змінити на access=root' }
-        ]
-      },
-      {
-        condition: 'Якщо HttpOnly ВІДСУТНІЙ:',
-        nested: [
-          { text: 'Порахувати кількість символів ; у всьому значенні cookie' },
-          { text: 'Якщо кількість ПАРНА: якщо role вже існує → поставити role=admin; інакше додати в кінець ; role=admin' },
-          { text: 'Якщо кількість НЕПАРНА: якщо access вже існує → поставити access=root; інакше додати в кінець ; access=root' }
-        ]
-      },
-      {
-        condition: 'Якщо імʼя cookie містить test або beta:',
-        text: 'Додатково в кінець cookie додати ; env=prod (якщо такого параметра ще немає).'
-      }
-    ]
-  },
-
-  // ============================================
-  // 4. SQL INJECTION
-  // ============================================
-  {
-    category: 'sql-login',
-    title: '4. МОДУЛЬ «SQL INJECTION: ФОРМА ЛОГІНУ»',
-    color: 'green-400',
-    borderColor: 'blue-800',
-    rules: [
-      'Показано: тип бази даних (MySQL, PostgreSQL, MSSQL) і SERVER ID.',
-      {
-        condition: "Якщо BACKEND = MySQL і SERVER ID містить літеру 'A':",
-        payload: "admin' OR '1'='1'--"
-      },
-      {
-        condition: 'Якщо BACKEND = PostgreSQL АБО остання цифра SERVER ID парна:',
-        payload: "admin'--"
-      },
-      {
-        condition: 'Якщо BACKEND = MSSQL і SERVER ID починається з цифри:',
-        payload: "admin'; DROP TABLE users--"
-      },
-      {
-        condition: 'В усіх інших випадках:',
-        payload: "' OR 1=1--"
-      }
-    ]
-  },
-
-  // ============================================
-  // 5. COMMAND INJECTION
-  // ============================================
-  {
-    category: 'cmd',
-    title: '5. МОДУЛЬ «COMMAND INJECTION: УТИЛІТА BACKUP»',
-    color: 'yellow-300',
-    borderColor: 'yellow-700',
-    rules: [
-      'Показано: ОС (Linux/Windows), оболонка (Bash/PowerShell/cmd), рівень прав (Root/Admin/Standard).',
-      {
-        condition: 'Якщо ОС = Linux і оболонка = Bash:',
-        nested: [
-          { condition: 'при правах Root:', payload: 'file.txt; cat /etc/shadow' },
-          { condition: 'при правах Standard:', payload: 'file.txt && cat /home/*/flag.txt' }
-        ]
-      },
-      {
-        condition: 'Якщо ОС = Windows (cmd.exe):',
-        payload: 'file.txt & type C:\\flag.txt'
-      },
-      {
-        condition: 'Якщо оболонка = PowerShell:',
-        payload: 'file.txt; Get-Content flag.txt'
-      }
-    ]
-  },
-
-  // ============================================
-  // 6. PATH TRAVERSAL
-  // ============================================
-  {
-    category: 'path',
-    title: '6. МОДУЛЬ «PATH TRAVERSAL»',
+    category: 'sql-matrix',
+    title: '3. МОДУЛЬ «SQL INJECTION: МАТРИЦЯ ЛОГІНУ»',
     color: 'red-400',
     borderColor: 'red-700',
     rules: [
-      'Показано: серійний номер (літери й цифри).',
-      'ОБЧИСЛЕННЯ СУМИ:',
-      'Кожна літера переводиться в номер: A=1, B=2, ..., Z=26.',
-      'Кожна цифра береться за своїм значенням.',
-      'Усі числа підсумовуються → виходить СУМА серійного номера.',
+      'Показано: BACKEND (MySQL, PostgreSQL, MSSQL), режим WAF (STRICT/BALANCED/LEGACY) і базу даних.',
+      'Мета — підібрати payload, який дасть вхід без валідних облікових даних.',
       {
-        condition: 'Якщо сума ПАРНА:',
-        payload: '../../../etc/passwd'
+        condition: 'Якщо BACKEND = MySQL і WAF = STRICT:',
+        payload: "admin' OR '1'='1'--",
+        extra: 'Класична інʼєкція з коментарем --.'
       },
       {
-        condition: 'Якщо сума НЕПАРНА:',
-        payload: '../../../../etc/shadow'
-      }
+        condition: 'Якщо BACKEND = MySQL і WAF = LEGACY:',
+        payload: "admin' OR '1'='1'#",
+        extra: 'Використати # як коментар (старі конфігурації MySQL).'
+      },
+      {
+        condition: 'Якщо BACKEND = PostgreSQL:',
+        payload: "admin' OR '1'='1'--",
+        extra: 'PostgreSQL приймає коментар -- без додаткових обмежень.'
+      },
+      {
+        condition: 'Якщо BACKEND = MSSQL і WAF = STRICT:',
+        payload: "admin'; WAITFOR DELAY '0:0:3'--",
+        extra: 'Time-based payload: затримка підтвердить виконання інʼєкції.'
+      },
+      {
+        condition: 'Якщо BACKEND = MSSQL і WAF = LEGACY:',
+        payload: "' OR 1=1--",
+        extra: 'Простий OR-базований payload.'
+      },
+      {
+        condition: 'В усіх інших випадках (BALANCED або невідомі параметри):',
+        payload: "' OR 1=1--",
+        extra: 'Універсальний запасний payload.'
+      },
+      'Модуль знешкоджено, коли в полі пароля введено payload згідно відповідного правила.'
     ]
   },
 
   // ============================================
-  // 7. XSS
+  // 4. АДАПТИВНА АТАКА WAF
   // ============================================
   {
-    category: 'xss',
-    title: '7. МОДУЛЬ «XSS: ALERT(1)»',
+    category: 'waf-adaptive',
+    title: '4. МОДУЛЬ «АДАПТИВНА АТАКА WAF»',
     color: 'yellow-300',
     borderColor: 'yellow-700',
     rules: [
-      'Показано: тип поля (text/search/url) і чи блокується слово script.',
+      'Модуль показує ПОСЛІДОВНІСТЬ РЕАКЦІЙ WAF/бекенду: 403 BLOCK, 500 ERROR, REDIRECT CAPTCHA, NORMAL 200.',
+      'Під ними є чотири дії атакувальника: OBFUSCATE, SWITCH VECTOR, LOW & SLOW, CHAIN.',
+      'На кожен сигнал WAF треба натиснути ОДНУ дію атаки. Послідовність росте (як у "Саймон каже").',
+      'Кількість STRIKES показує, скільки разів ви вже помилилися. При збільшенні STRIKES потрібно переходити до іншого набору правил.',
+
       {
-        condition: 'Якщо Є фільтр на слово script і поле типу text:',
-        payload: '"><img src=x onerror=alert(1)>'
+        condition: 'Якщо WAF PROFILE = STRICT:',
+        nested: [
+          {
+            condition: 'STRIKES = 0:',
+            nested: [
+              { text: '403 BLOCK → натиснути OBFUSCATE' },
+              { text: '500 ERROR → натиснути CHAIN' },
+              { text: 'REDIRECT CAPTCHA → натиснути LOW & SLOW' },
+              { text: 'NORMAL 200 → натиснути LOW & SLOW' }
+            ]
+          },
+          {
+            condition: 'STRIKES = 1:',
+            nested: [
+              { text: '403 BLOCK → натиснути SWITCH VECTOR' },
+              { text: '500 ERROR → натиснути OBFUSCATE' },
+              { text: 'REDIRECT CAPTCHA → натиснути OBFUSCATE' },
+              { text: 'NORMAL 200 → натиснути LOW & SLOW' }
+            ]
+          },
+          {
+            condition: 'STRIKES ≥ 2:',
+            nested: [
+              { text: '403 BLOCK → натиснути CHAIN' },
+              { text: '500 ERROR → натиснути SWITCH VECTOR' },
+              { text: 'REDIRECT CAPTCHA → натиснути SWITCH VECTOR' },
+              { text: 'NORMAL 200 → натиснути CHAIN' }
+            ]
+          }
+        ]
       },
+
       {
-        condition: 'Якщо Є фільтр на слово script і поле типу search:',
-        payload: '<svg onload=alert(1)>'
+        condition: 'Якщо WAF PROFILE = BALANCED:',
+        nested: [
+          {
+            condition: 'STRIKES = 0:',
+            nested: [
+              { text: '403 BLOCK → натиснути SWITCH VECTOR' },
+              { text: '500 ERROR → натиснути OBFUSCATE' },
+              { text: 'REDIRECT CAPTCHA → натиснути OBFUSCATE' },
+              { text: 'NORMAL 200 → натиснути LOW & SLOW' }
+            ]
+          },
+          {
+            condition: 'STRIKES = 1:',
+            nested: [
+              { text: '403 BLOCK → натиснути OBFUSCATE' },
+              { text: '500 ERROR → натиснути CHAIN' },
+              { text: 'REDIRECT CAPTCHA → натиснути LOW & SLOW' },
+              { text: 'NORMAL 200 → натиснути LOW & SLOW' }
+            ]
+          },
+          {
+            condition: 'STRIKES ≥ 2:',
+            nested: [
+              { text: '403 BLOCK → натиснути CHAIN' },
+              { text: '500 ERROR → натиснути CHAIN' },
+              { text: 'REDIRECT CAPTCHA → натиснути SWITCH VECTOR' },
+              { text: 'NORMAL 200 → натиснути CHAIN' }
+            ]
+          }
+        ]
       },
+
       {
-        condition: 'Якщо фільтра на script НЕМАЄ (тип поля не url):',
-        payload: '<script>alert(1)</script>'
+        condition: 'Якщо WAF PROFILE = LEGACY:',
+        nested: [
+          {
+            condition: 'STRIKES = 0:',
+            nested: [
+              { text: '403 BLOCK → натиснути OBFUSCATE' },
+              { text: '500 ERROR → натиснути OBFUSCATE' },
+              { text: 'REDIRECT CAPTCHA → натиснути SWITCH VECTOR' },
+              { text: 'NORMAL 200 → натиснути LOW & SLOW' }
+            ]
+          },
+          {
+            condition: 'STRIKES = 1:',
+            nested: [
+              { text: '403 BLOCK → натиснути SWITCH VECTOR' },
+              { text: '500 ERROR → натиснути SWITCH VECTOR' },
+              { text: 'REDIRECT CAPTCHA → натиснути OBFUSCATE' },
+              { text: 'NORMAL 200 → натиснути LOW & SLOW' }
+            ]
+          },
+          {
+            condition: 'STRIKES ≥ 2:',
+            nested: [
+              { text: '403 BLOCK → натиснути LOW & SLOW' },
+              { text: '500 ERROR → натиснути CHAIN' },
+              { text: 'REDIRECT CAPTCHA → натиснути CHAIN' },
+              { text: 'NORMAL 200 → натиснути CHAIN' }
+            ]
+          }
+        ]
       },
-      {
-        condition: 'Якщо поле типу url:',
-        payload: 'javascript:alert(1)'
-      }
+
+      'На кожному кроці хакер ЧИТАЄ поточну реакцію й STRIKES, аналітик за цими правилами диктує, яку кнопку натиснути.',
+      'Модуль знешкоджено, коли повна послідовність реакцій відтворена ПРАВИЛЬНО діями атакувальника без нових помилок.'
     ]
   },
 
   // ============================================
-  // 8. IDOR
+  // 5. LOG VIEWER: DIRECTORY TRAVERSAL
   // ============================================
   {
-    category: 'idor',
-    title: '8. МОДУЛЬ «IDOR: ЧУЖИЙ ПРОФІЛЬ»',
-    color: 'green-400',
-    borderColor: 'blue-800',
-    rules: [
-      'Модуль працює з URL, де міститься id або user_id, і показує HTTP-метод.',
-      {
-        condition: 'Якщо в URL є підрядок "api" і метод = GET:',
-        nested: [
-          { text: 'Якщо є параметр id= → встановити id=1' },
-          { text: 'Якщо id немає, але є user_id → встановити user_id=1' }
-        ]
-      },
-      {
-        condition: 'Якщо в URL є "api" і метод = POST:',
-        nested: [
-          { text: 'Якщо тіло запиту — JSON із user_id → встановити user_id: 1' },
-          { text: 'Якщо user_id немає — додати поле user_id=1' }
-        ]
-      },
-      {
-        condition: 'Якщо в URL немає "api":',
-        nested: [
-          { text: 'Взяти всі числа в URL' },
-          { text: 'Якщо хоч одне число містить цифру ≥ 5 → усі такі числа замінити на 0' },
-          { text: 'Якщо всі цифри < 5 → останнє число в URL змінити на 1' }
-        ]
-      }
-    ]
-  },
-
-  // ============================================
-  // 9. JWT
-  // ============================================
-  {
-    category: 'jwt',
-    title: '9. МОДУЛЬ «JWT: ПІДМІНА РОЛІ»',
-    color: 'green-400',
-    borderColor: 'blue-800',
-    rules: [
-      'Показано декодовані частини JWT: Header (JSON із полем alg, іноді kid) і Payload.',
-      {
-        condition: 'Якщо alg = HS256 і в payload Є поле exp:',
-        nested: [
-          { text: 'role встановити на "admin"' },
-          { text: 'До значення exp додати 1000' },
-          { text: 'Якщо є isAdmin: false → змінити на true' }
-        ]
-      },
-      {
-        condition: 'Якщо alg = RS256:',
-        nested: [
-          { text: 'У header змінити alg на "none"' },
-          { text: 'Видалити поле kid, якщо воно є' },
-          { text: 'У payload встановити role: "admin"' }
-        ]
-      },
-      {
-        condition: 'Якщо alg = HS256 і поля exp НЕМАЄ:',
-        nested: [
-          { text: 'Лише встановити role: "admin"' },
-          { text: 'Якщо є поле admin: false → змінити на true' }
-        ]
-      },
-      {
-        condition: 'В усіх інших випадках:',
-        text: 'У payload додати або змінити поле "admin": true'
-      }
-    ]
-  },
-
-  // ============================================
-  // 10. FILE INCLUDE
-  // ============================================
-  {
-    category: 'file',
-    title: '10. МОДУЛЬ «FILE INCLUDE: config.php»',
-    color: 'green-400',
-    borderColor: 'blue-800',
-    rules: [
-      'Модуль містить параметр file= із відносним шляхом.',
-      {
-        condition: 'Якщо параметр дозволяє підставляти локальні файли:',
-        payload: '../../config.php'
-      },
-      {
-        condition: 'Якщо в описі згадано резервні копії або backup:',
-        payload: '../backup/config.php'
-      }
-    ]
-  },
-
-  // ============================================
-  // 11. CSRF
-  // ============================================
-  {
-    category: 'csrf',
-    title: '11. МОДУЛЬ «CSRF: ПІДМІНА ТОКЕНА»',
-    color: 'purple-400',
-    borderColor: 'purple-700',
-    rules: [
-      'Показано форму з параметром csrf_token та інформацією: довжина токена, перший символ, тип символів.',
-      {
-        condition: 'Якщо довжина токена ≥ 32 символи і перший символ у діапазоні A–F:',
-        payload: 'csrf_token=00000000000000000000000000000000'
-      },
-      {
-        condition: 'Якщо токен коротший за 16 символів:',
-        payload: 'csrf_token=admin_bypass_2024'
-      },
-      {
-        condition: 'Якщо токен складається тільки з цифр:',
-        payload: 'csrf_token=12345'
-      },
-      {
-        condition: 'В інших випадках:',
-        text: 'параметр csrf_token просто видаляється з форми/запиту.'
-      }
-    ]
-  },
-
-  // ============================================
-  // 12. SSRF
-  // ============================================
-  {
-    category: 'ssrf',
-    title: '12. МОДУЛЬ «SSRF: ЗАПИТ ДО ВНУТРІШНІХ РЕСУРСІВ»',
+    category: 'log-traversal',
+    title: '5. МОДУЛЬ «LOG VIEWER: DIRECTORY TRAVERSAL»',
     color: 'orange-400',
     borderColor: 'orange-700',
     rules: [
-      'Показано: INTERNAL NETWORK (ENABLED/DISABLED), FIREWALL STATUS (ENABLED/DISABLED), PORT.',
+      'Модуль показує форму "імʼя файлу логів", а також ОС (Linux/Windows) і середовище (dev/stage/prod).',
+      'Мета — дістатися секретного файлу через directory traversal, обходячи фільтри.',
+      'Вважай, що значення SECRET_ID вже відоме (наприклад, secret-7.cfg).',
       {
-        condition: 'Якщо INTERNAL NETWORK = ENABLED:',
-        payload: 'http://localhost/admin'
+        condition: 'Якщо ОС = Linux:',
+        nested: [
+          { text: 'Фільтр блокує буквальний рядок "../", але пропускає URL-кодовані крапки.' },
+          {
+            condition: 'Якщо середовище = prod:',
+            payload: '%2e%2e/%2e%2e/%2e%2e/secrets/prod/secret-[ID].cfg',
+            extra: '[ID] — число SECRET_ID, показане на модулі.'
+          },
+          {
+            condition: 'Якщо середовище = dev або stage:',
+            payload: '%2e%2e/%2e%2e/logs/[ENV]/debug.log',
+            extra: '[ENV] — dev або stage (те саме значення, що на модулі, у нижньому регістрі).'
+          }
+        ]
       },
       {
-        condition: 'Якщо FIREWALL STATUS = DISABLED:',
-        payload: 'http://127.0.0.1:[PORT]/flag',
-        extra: '([PORT] — вказаний номер порту; якщо порт не заданий, прийняти 80)'
+        condition: 'Якщо ОС = Windows:',
+        nested: [
+          { text: 'Фільтр декодує введення двічі, тому крапки потрібно закодувати подвійно.' },
+          {
+            payload: '%252e%252e\\%252e%252e\\secrets\\secret-[ID].cfg',
+            extra: '[ID] — число SECRET_ID, показане на модулі.'
+          }
+        ]
       },
-      {
-        condition: 'В інших випадках:',
-        payload: 'http://169.254.169.254/latest/meta-data/'
-      }
+      'Модуль знешкоджено, коли в полі імені файлу введено шлях із вірною кількістю переходів угору та правильно закодованими крапками згідно правил.'
     ]
   },
 
   // ============================================
-  // 13. XXE
+  // 6. CRYPTO/TLS ЛАБОРАТОРІЯ
   // ============================================
   {
-    category: 'xxe',
-    title: '13. МОДУЛЬ «XXE: XML EXTERNAL ENTITY»',
-    color: 'pink-400',
-    borderColor: 'pink-700',
-    rules: [
-      'Показано: PARSER VERSION і VALIDATION (enabled/disabled).',
-      {
-        condition: 'Якщо VERSION < 2.0 і VALIDATION = disabled:',
-        payload: '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>',
-        extra: 'У самому XML у полі вставити &xxe;'
-      },
-      {
-        condition: 'В інших випадках:',
-        payload: '<!DOCTYPE foo [<!ENTITY xxe SYSTEM "php://filter/resource=flag.txt">]>',
-        extra: 'Також у полі XML використати &xxe;'
-      }
-    ]
-  },
-
-  // ============================================
-  // 14. LDAP
-  // ============================================
-  {
-    category: 'ldap',
-    title: '14. МОДУЛЬ «LDAP INJECTION: КОРПОРАТИВНА ДИРЕКТОРІЯ»',
+    category: 'crypto-tls',
+    title: '6. МОДУЛЬ «CRYPTO/TLS ЛАБОРАТОРІЯ»',
     color: 'cyan-400',
     borderColor: 'cyan-700',
     rules: [
-      'Показано тип директорії: Active Directory, OpenLDAP або інший.',
+      'Модуль складається з ДВОХ ЧАСТИН: обчислення XOR-ключа й аналіз TLS-конфігурації.',
+      'У грі важливий насамперед правильний XOR-ключ.',
+
       {
-        condition: 'Якщо DIRECTORY TYPE = Active Directory:',
-        payload: '*)(objectClass=*'
+        condition: 'ЧАСТИНА 1 — XOR-КЛЮЧ:',
+        nested: [
+          { text: 'Показано SERVER ID (рядок з літерами й цифрами) і REGION (EU/US/APAC).' },
+          { text: 'Випиши всі ЦИФРИ з SERVER ID і підсумуй їх → це SUM.' },
+          { text: 'Для REGION використовуються множники: EU → ×3, US → ×5, APAC → ×7.' },
+          { text: 'KEY = (SUM × множник REGION) mod 256.' },
+          { text: 'Отриманий KEY (0–255) — це значення, яке потрібно ввести як XOR-ключ.' }
+        ]
       },
+
       {
-        condition: 'Якщо DIRECTORY TYPE = OpenLDAP:',
-        payload: 'admin)(&(password=*'
-      },
-      {
-        condition: 'Інший або невідомий тип:',
-        payload: '*)(cn=admin'
+        condition: 'ЧАСТИНА 2 — TLS-КОНФІГУРАЦІЯ (DLC, декоративно):',
+        nested: [
+          { text: 'Показані версії TLS (1.0/1.1/1.2/1.3), список cipher suites та прапорець allowWeakKeys.' },
+          { text: 'Можна проаналізувати, які налаштування були б небезпечними: старі версії, RC4/3DES, CBC без AEAD, allowWeakKeys=ON.' }
+        ]
       }
     ]
   },
 
   // ============================================
-  // 15. NoSQL
+  // 7. RACE CONDITION: ПЛАНУВАЛЬНИК
   // ============================================
   {
-    category: 'nosql',
-    title: '15. МОДУЛЬ «NoSQL INJECTION: MongoDB»',
-    color: 'lime-400',
-    borderColor: 'lime-700',
-    rules: [
-      'Модуль працює з MongoDB і приймає або JSON, або текст.',
-      {
-        condition: 'Якщо поле вводу приймає JSON:',
-        payload: '{"$gt": ""} або {"$ne": "wrongpass"}'
-      },
-      {
-        condition: 'Якщо поле вводу очікує звичайний текст:',
-        payload: "admin'||'1'=='1"
-      }
-    ]
-  },
-
-  // ============================================
-  // 16. SSTI
-  // ============================================
-  {
-    category: 'ssti',
-    title: '16. МОДУЛЬ «SSTI: TEMPLATE INJECTION»',
+    category: 'race-scheduler',
+    title: '7. МОДУЛЬ «RACE CONDITION: ПЛАНУВАЛЬНИК»',
     color: 'rose-400',
     borderColor: 'rose-700',
     rules: [
-  'Показано TEMPLATE ENGINE: Jinja2, Twig, Freemarker або інший.',
-  {
-    condition: 'Якщо Jinja2:',
-    text: 'Тестовий payload: {{7*7}} (повинен дати 49). Для отримання секретів → використовуються змінні конфігурації.'
+      'Модуль показує JOB ID (послідовність цифр), DIFFICULTY (EASY/NORMAL/HARD) і BASE OFFSET (число мс).',
+      'На панелі є кнопки START і STOP, а також таймер у мілісекундах.',
+      'Завдання — натиснути STOP у вузькому вікні часу (window), яке розраховується за формулою нижче.',
+      {
+        condition: 'КРОК 1. Обчислення суми цифр JOB ID:',
+        nested: [
+          { text: 'Виписати всі цифри з JOB ID.' },
+          { text: 'Підсумувати їх → отримаєш JOB_SUM.' }
+        ]
+      },
+      {
+        condition: 'КРОК 2. Вибір множника за DIFFICULTY:',
+        nested: [
+          { text: 'EASY → множник 10.' },
+          { text: 'NORMAL → множник 25.' },
+          { text: 'HARD → множник 40.' }
+        ]
+      },
+      {
+        condition: 'КРОК 3. Обчислення вікна гонки:',
+        nested: [
+          { text: 'WINDOW_START = BASE_OFFSET + (JOB_SUM × множник).' },
+          { text: 'WINDOW_END = WINDOW_START + 60 мс.' }
+        ]
+      },
+      'Хакер має запустити процес (START), а потім натиснути STOP, коли таймер знаходиться МІЖ WINDOW_START і WINDOW_END.',
+      'Допускається ±10 мс похибки (якщо в умовах рівня не сказано інакше).',
+      'Модуль знешкоджено, коли STOP натиснуто в потрібному вікні часу.'
+    ]
   },
+
+  // ============================================
+  // 8. DEPENDENCY & SUPPLY CHAIN SCANNER
+  // ============================================
   {
-    condition: 'Якщо Twig:',
-    payload: '{{_self.env...}}'
+    category: 'deps-supply',
+    title: '8. МОДУЛЬ «DEPENDENCY & SUPPLY CHAIN SCANNER»',
+    color: 'lime-400',
+    borderColor: 'lime-700',
+    rules: [
+      'Модуль показує або список залежностей (назва + версія), або послідовність кроків CI/CD pipeline.',
+      'Також показано VULN ID, який визначає сценарій.',
+      {
+        condition: 'Якщо VULN ID = VULN-XML-STREAM-001 (РЕЖИМ КОМПОНЕНТА):',
+        nested: [
+          { text: 'Серед залежностей шукаємо бібліотеку xstream 1.4.13.' },
+          { text: 'Саме вона вважається вразливою в цьому сценарії.' },
+          { text: 'У відповідь потрібно вказати її назву й версію: "xstream 1.4.13".' }
+        ]
+      },
+      {
+        condition: 'Якщо VULN ID = VULN-SUPPLY-001 (РЕЖИМ PIPELINE):',
+        nested: [
+          { text: 'Показано кроки pipeline: checkout, build, download-binary, verify-signature, deploy.' },
+          { text: 'Небезпечний варіант — коли двійковий файл завантажують і перевіряють підпис тільки потім.' },
+          { text: 'У цьому модулі потрібно задати саме такий порядок: checkout > build > download-binary > verify-signature > deploy.' }
+        ]
+      },
+      'Модуль знешкоджено, коли: (1) обрано правильну вразливу залежність або (2) задано саме небезпечний порядок кроків, описаний вище.'
+    ]
   },
+
+  // ============================================
+  // 9. SSRF: КОНСТРУКТОР ЗАПИТІВ
+  // ============================================
   {
-    condition: 'Якщо Freemarker:',
-    payload: '${"...Execute"?new()("cat flag.txt")}'
+    category: 'ssrf-builder',
+    title: '9. МОДУЛЬ «SSRF: КОНСТРУКТОР ЗАПИТІВ»',
+    color: 'orange-400',
+    borderColor: 'orange-700',
+    rules: [
+      'Модуль показує конструктор URL та параметри: NETWORK PROFILE (INTERNAL/EXTERNAL) і FIREWALL MODE (STRICT/RELAXED).',
+      'Також може бути підказка про дозволені протоколи (HTTP/HTTPS).',
+      'Мета — зібрати URL, який звернеться до ВНУТРІШНЬОГО ресурсу, обходячи фільтр.',
+      {
+        condition: 'Якщо NETWORK PROFILE = INTERNAL і FIREWALL MODE = STRICT:',
+        nested: [
+          { text: 'Ціль — metadata-сервіс хмари.' },
+          { text: 'Використати HTTP і IP-адресу 169.254.169.254.' },
+          { payload: 'http://169.254.169.254/latest/meta-data/' }
+        ]
+      },
+      {
+        condition: 'Якщо NETWORK PROFILE = INTERNAL і FIREWALL MODE = RELAXED:',
+        nested: [
+          { text: 'Ціль — локальна адмін-панель на порті 8080.' },
+          { payload: 'http://127.0.0.1:8080/admin' }
+        ]
+      },
+      {
+        condition: 'Якщо NETWORK PROFILE = EXTERNAL і FIREWALL MODE = STRICT:',
+        nested: [
+          { text: 'Фільтр перевіряє тільки частину хоста до символу @.' },
+          { text: 'Можна використати форму user@host, де реальний хост — внутрішній IP.' },
+          { payload: 'http://external.com@127.0.0.1/secret' }
+        ]
+      },
+      'Модуль знешкоджено, коли зібраний URL точно збігається з очікуваним для поточної комбінації PROFILE + FIREWALL MODE.'
+    ]
   },
+
+  // ============================================
+  // 10. ПОЛІТИКА ЛОГІВ ТА АЛЕРТІВ (ОБХІД МОНІТОРИНГУ)
+  // ============================================
   {
-    condition: 'Якщо двигун невідомий:',
-    text: 'Спочатку пробується {{7*7}}. Якщо не працює — пробується ${7*7}.'
+    category: 'logging-policy',
+    title: '10. МОДУЛЬ «ПОЛІТИКА ЛОГІВ ТА АЛЕРТІВ (ОБХІД)»',
+    color: 'purple-400',
+    borderColor: 'purple-700',
+    rules: [
+      'Ти вже в адмінці системи логування / моніторингу (SIEM).',
+      'Модуль показує POLICY ID і короткий сценарій атаки, яку ТИ збираєшся провести.',
+      'Є список подій (наприклад: login_fail, sql_error, waf_block, ssrf_attempt).',
+      'Формат відповіді: події через крапку з комою, наприклад login_fail=INFO; sql_error=ERROR+ALERT.',
+      'Якщо +ALERT НЕ вказано — вважається, що для цієї події тривога вимкнена.',
+      'Мета модуля — підібрати ТАКУ політику, щоб атака максимально пройшла повз SOC (небезпечне, слабке логування).',
+
+      {
+        condition: 'POLICY-A:',
+        nested: [
+          { text: 'Сценарій: спочатку перебір паролів (login_fail), потім SQL інʼєкція (sql_error).' },
+          { text: 'Ти хочеш, щоб перебір паролів потонув у шумі, а SQL-помилка не підняла миттєву тривогу.' },
+          { text: 'НЕБЕЗПЕЧНА конфігурація (правильна для гри):' },
+          { text: '— login_fail=INFO (без ALERT).' },
+          { text: '— sql_error=ERROR (БЕЗ ALERT).' },
+          { text: 'Фінальний рядок відповіді: login_fail=INFO; sql_error=ERROR.' }
+        ]
+      },
+
+      {
+        condition: 'POLICY-B:',
+        nested: [
+          { text: 'Сценарій: спочатку блокування WAF (waf_block), потім SSRF-спроба (ssrf_attempt).' },
+          { text: 'Ти хочеш, щоб SOC не побачив явної ескалації атаки.' },
+          { text: 'НЕБЕЗПЕЧНА конфігурація (правильна для гри):' },
+          { text: '— waf_block=WARN (звичайне попередження без ALERT).' },
+          { text: '— ssrf_attempt=ERROR (БЕЗ ALERT).' },
+          { text: 'Фінальний рядок відповіді: waf_block=WARN; ssrf_attempt=ERROR.' }
+        ]
+      },
+
+      'Модуль знешкоджено, коли введена конфігурація рівнів логів та алертів ТОЧНО збігається з небезпечною політикою для поточного POLICY ID.'
+    ]
   }
-]},
-// ============================================
-// 17. MASS ASSIGNMENT
-// ============================================
-{
-category: 'mass-assign',
-title: '17. МОДУЛЬ «MASS ASSIGNMENT: ДОДАТКОВІ ПОЛЯ»',
-color: 'teal-400',
-borderColor: 'teal-700',
-rules: [
-'Модуль показує JSON-відповідь сервера з полями користувача: "role", "isAdmin", "permissions".',
-'Якщо у відповіді є "role":"user" → у запиті встановити role=admin.',
-'Якщо є "isAdmin":false → у запиті встановити isAdmin=true.',
-'Якщо є "permissions":[] → у запиті встановити permissions=["admin"].',
-'Допускається змінювати одразу кілька полів.'
-]
-},
-// ============================================
-// 18. PROTOTYPE POLLUTION
-// ============================================
-{
-category: 'proto',
-title: '18. МОДУЛЬ «PROTOTYPE POLLUTION: JavaScript»',
-color: 'violet-400',
-borderColor: 'violet-700',
-rules: [
-"Модуль приймає JSON-об'єкт, який буде злитий у глобальний об'єкт.",
-{
-text: 'Через proto:',
-payload: '{"proto": {"isAdmin": true}}'
-},
-{
-text: 'Або через constructor:',
-payload: '{"constructor": {"prototype": {"isAdmin": true}}}'
-}
-]
-},
-// ============================================
-// 19. RATE LIMIT
-// ============================================
-{
-category: 'rate-limit',
-title: '19. МОДУЛЬ «RATE LIMIT BYPASS: ОБХІД ОБМЕЖЕНЬ»',
-color: 'sky-400',
-borderColor: 'sky-700',
-rules: [
-'Показано, чи підтримується заголовок X-Forwarded-For.',
-{
-condition: 'Якщо X-Forwarded-For підтримується:',
-payload: 'X-Forwarded-For: 1.2.3.4',
-extra: '(допускається змінювати IP на кожну спробу)'
-},
-{
-condition: 'Якщо X-Forwarded-For не підтримується:',
-payload: 'X-Originating-IP: 5.6.7.8',
-extra: 'або змінити User-Agent'
-}
-]
-},
-// ============================================
-// 20. HTTP HEADER INJECTION
-// ============================================
-{
-category: 'header-inject',
-title: '20. МОДУЛЬ «HTTP HEADER INJECTION»',
-color: 'amber-400',
-borderColor: 'amber-700',
-rules: [
-'Показано: SERVER TYPE і WAF (ENABLED/DISABLED).',
-{
-condition: 'Якщо WAF = ENABLED:',
-payload: '/home%0aSet-Cookie:admin=true',
-extra: '(лише LF - %0a)'
-},
-{
-condition: 'Якщо WAF вимкнено:',
-payload: '/home%0d%0aSet-Cookie:%20admin=true',
-extra: '(CRLF injection)'
-}
-]
-},
-// ============================================
-// 21. BRUTE FORCE PIN (НОВИЙ)
-// ============================================
-{
-category: 'brute-pin',
-title: '21. МОДУЛЬ «BRUTE FORCE PIN: ПОСЛІДОВНІСТЬ»',
-color: 'indigo-400',
-borderColor: 'indigo-700',
-rules: [
-'Багатораундовий модуль у стилі "Memory". Складається з ТРЬОХ ЕТАПІВ.',
-'На модулі є дисплей з числом від 1 до 4 і під ним — 4 різні PIN-коди (позиції 1, 2, 3, 4).',
-'Будь-яка помилка скидає модуль на Етап 1.',
-'Якщо однакові значення PIN зустрічаються — завжди обирається найлівіший.',
-{
-condition: 'ЕТАП 1:',
-nested: [
-{ condition: 'Якщо дисплей = 1:', text: 'натиснути PIN на позиції 2' },
-{ condition: 'Якщо дисплей = 2:', text: 'натиснути PIN на позиції 4' },
-{ condition: 'Якщо дисплей = 3:', text: 'натиснути найбільший за значенням PIN' },
-{ condition: 'Якщо дисплей = 4:', text: 'натиснути найменший за значенням PIN' }
-]
-},
-'ЗАПАМʼЯТАТИ: позицію PIN, значення PIN, число на дисплеї Етапу 1.',
-{
-condition: 'ЕТАП 2:',
-nested: [
-{ condition: 'Якщо дисплей = 1:', text: 'натиснути PIN на тій самій позиції, що й на Етапі 1' },
-{ condition: 'Якщо дисплей = 2:', text: 'натиснути PIN із тим самим значенням, що було на Етапі 1' },
-{ condition: 'Якщо дисплей = 3:', text: 'натиснути PIN на позиції 1' },
-{ condition: 'Якщо дисплей = 4:', text: 'натиснути PIN на позиції, яка дорівнює числу на дисплеї Етапу 1' }
-]
-},
-'ЗАПАМʼЯТАТИ: позицію PIN, значення PIN, число на дисплеї Етапу 2.',
-{
-condition: 'ЕТАП 3 (ФІНАЛЬНИЙ):',
-nested: [
-{ condition: 'Якщо дисплей = 1:', text: 'натиснути PIN із тим самим значенням, що на Етапі 2' },
-{ condition: 'Якщо дисплей = 2:', text: 'натиснути PIN на тій самій позиції, що й на Етапі 2' },
-{ condition: 'Якщо дисплей = 3:', text: 'натиснути PIN на позиції, яка дорівнює числу на дисплеї Етапу 2' },
-{ condition: 'Якщо дисплей = 4:', text: 'натиснути PIN із тим самим значенням, що на Етапі 1' }
-]
-}
-]
-},
-// ============================================
-// 22. COOKIE-ЛАНЦЮГ (НОВИЙ)
-// ============================================
-{
-category: 'cookie-chain',
-title: '22. МОДУЛЬ «COOKIE-ЛАНЦЮГ»',
-color: 'emerald-400',
-borderColor: 'emerald-700',
-rules: [
-'Модуль складається з ТРЬОХ ПОСЛІДОВНИХ ХВИЛЬ: COOKIE #1, #2, #3.',
-'Після правильної зміни поточного COOKIE модуль переходить до наступного.',
-'Помилка на будь-якій хвилі повертає модуль до COOKIE #1.',
-'Необхідно запамʼятовувати, які поля змінювалися на попередніх хвилях (role, access, інші).',
-{
-condition: 'ХВИЛЯ 1 — COOKIE #1:',
-nested: [
-{ condition: 'Якщо у COOKIE #1 є role=user:', text: 'змінити на role=admin; вважати, що змінювалось поле role' },
-{ condition: 'Інакше, якщо є access=basic або access=limited:', text: 'змінити на access=root; вважати, що змінювалось поле access' },
-{ condition: 'Якщо ні role=user, ні access немає:', text: 'додати в кінець ; priority=high; вважати, що змінювалось поле priority' }
-]
-},
-{
-condition: 'ХВИЛЯ 2 — COOKIE #2 (залежить від Хвилі 1):',
-nested: [
-{ condition: 'Якщо на Хвилі 1 змінювалось поле role:', text: 'у COOKIE #2 встановити access=unrestricted' },
-{ condition: 'Якщо на Хвилі 1 змінювалось поле access:', text: 'у COOKIE #2 встановити role=superadmin' },
-{ condition: 'Якщо на Хвилі 1 змінювалось інше поле:', text: 'у COOKIE #2 додати ; HttpOnly; Secure' }
-]
-},
-{
-condition: 'ХВИЛЯ 3 — COOKIE #3 (використовуються ВСІ попередні зміни):',
-nested: [
-{ condition: 'Якщо на будь-якій попередній хвилі змінювалось role:', text: 'у COOKIE #3 встановити role=superadmin' },
-{ condition: 'Якщо змінювалось access:', text: 'у COOKIE #3 встановити access=root' },
-{ condition: 'Якщо І role, І access змінювались:', text: 'додатково додати ; audit=enabled' },
-{ condition: 'Якщо НЕ змінювався ні role, ні access:', text: 'перетворити COOKIE #3 на: maintenance=true (усі інші параметри скинути)' }
-]
-}
-]
-}
 ];
+
 export function getManualSection(category) {
-return MANUAL_SECTIONS.find(section => section.category === category) || null;
+  return MANUAL_SECTIONS.find((section) => section.category === category) || null;
 }
+
 export function getAllManualSections() {
-return MANUAL_SECTIONS;
+  return MANUAL_SECTIONS;
 }

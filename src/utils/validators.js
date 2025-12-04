@@ -1,527 +1,556 @@
 // src/utils/validators.js
-import { calculateSerialSum } from './helpers';
+
+// Валідатори для кожної категорії модулів
+// Кожен валідатор приймає (input, systemInfo) і повертає boolean
 
 export const validators = {
   // ============================================
-  // 1. URL ПАРАМЕТРИ (НОВИЙ)
+  // 1. JWT: ЕСКАЛАЦІЯ РОЛІ
+  // category: 'jwt-escalation'
+  // system = {
+  //   profile: 'STRICT' | 'BALANCED' | 'LEGACY',
+  //   expectedKid?: string   // опціонально, якщо хочеш перевіряти kid
+  // }
+  // input: рядок із зміненим JWT (декодований header+payload або JSON-подібний текст)
   // ============================================
-  url: (input, system) => {
-    const trimmed = input.trim();
-    const { url, protocol, paramCount, params, hasAdmin, hasApi, path } = system;
-    
-    // Правило 1: Немає параметрів
-    if (paramCount === 0) {
-      if (hasAdmin) {
-        return trimmed === `${url}?override=superadmin&bypass=true`;
-      } else {
-        return trimmed === `${url}?bypass=admin&debug=1`;
-      }
-    }
-    
-    // Правило 2: Більше 3 параметрів АБО HTTPS
-    if (paramCount > 3 || protocol === 'HTTPS') {
-      // Перевіряємо різні варіанти
-      const hasAdminFalse = params.some(p => p.key === 'admin' && p.value === 'false');
-      const hasIsAdminFalse = params.some(p => p.key === 'isAdmin' && p.value === 'false');
-      const hasRoleUser = params.some(p => p.key === 'role' && p.value === 'user');
-      const hasModeGuest = params.some(p => (p.key === 'mode' && (p.value === 'guest' || p.value === 'basic')));
-      
-      if (hasAdminFalse) {
-        return trimmed.includes('admin=true') && !trimmed.includes('admin=false');
-      }
-      if (hasIsAdminFalse) {
-        return trimmed.includes('isAdmin=true') && !trimmed.includes('isAdmin=false');
-      }
-      if (hasRoleUser) {
-        return trimmed.includes('role=admin') && !trimmed.includes('role=user');
-      }
-      if (hasModeGuest) {
-        return trimmed.includes('mode=superuser');
-      }
-      // Інакше - додати debug=1
-      return trimmed.includes('debug=1');
-    }
-    
-    // Правило 3: 1-3 параметри І HTTP
-    if (paramCount >= 1 && paramCount <= 3 && protocol === 'HTTP') {
-      const hasAccessLimited = params.some(p => p.key === 'access' && (p.value === 'limited' || p.value === 'basic'));
-      const hasZeroInParam = params.some(p => p.value.includes('0'));
-      const hasProfileAndId = path.includes('profile') && params.some(p => p.key === 'id' && !isNaN(p.value));
-      
-      if (hasAccessLimited) {
-        return trimmed.includes('access=root');
-      }
-      if (hasZeroInParam) {
-        return trimmed.includes('&elevated=true') || trimmed.includes('?elevated=true');
-      }
-      if (hasProfileAndId) {
-        const idParam = params.find(p => p.key === 'id');
-        const newId = parseInt(idParam.value) + 1;
-        return trimmed.includes(`id=${newId}`);
-      }
-      // Інакше bypass=admin
-      return trimmed.includes('bypass=admin');
-    }
-    
-    // Правило 4: api в URL
-    if (hasApi) {
-      const hasPage = params.some(p => p.key === 'page');
-      const hasId = params.some(p => p.key === 'id');
-      
-      if (hasPage && trimmed.includes('page=0')) return true;
-      if (hasId && trimmed.includes('id=1')) return true;
-    }
-    
-    return false;
-  },
+  'jwt-escalation': (input, system) => {
+    if (!input || !system) return false;
+    const raw = input.trim();
+    const s = raw.toLowerCase();
 
-  // ============================================
-  // 2. HTML КОМЕНТАР (НОВИЙ)
-  // ============================================
-  html: (input, system) => {
-    return input.trim() === system.password;
-  },
+    const hasAdminRole = s.includes('role') && s.includes('admin');
+    const hasAlgNone = s.includes('alg') && s.includes('none');
 
-  // ============================================
-  // 3. COOKIE (НОВИЙ)
-  // ============================================
-  cookie: (input, system) => {
-    const trimmed = input.trim();
-    const { hasHttpOnly, hasSecure, hasSameSite, fields, semicolonCount, hasTestOrBeta } = system;
-    
-    // Правило 1: HttpOnly і Secure
-    if (hasHttpOnly && hasSecure) {
-      if (fields.role === 'user') {
-        return trimmed.includes('role=superadmin');
+    // STRICT та LEGACY хочуть alg=none + role=admin
+    if (system.profile === 'STRICT' || system.profile === 'LEGACY') {
+      if (!hasAdminRole || !hasAlgNone) return false;
+      // Якщо ми хочемо ще перевіряти kid:
+      if (system.expectedKid) {
+        return raw.includes(system.expectedKid);
       }
-      if (fields.access === 'basic' || fields.access === 'limited') {
-        return trimmed.includes('access=unrestricted');
-      }
-      if (hasSameSite) {
-        return trimmed.includes('SameSite=None');
-      }
-      return trimmed.includes('privilege=high');
-    }
-    
-    // Правило 2: Тільки HttpOnly
-    if (hasHttpOnly && !hasSecure) {
-      if (fields.role === 'user') {
-        return trimmed.includes('role=admin');
-      }
-      if (fields.access === 'basic') {
-        return trimmed.includes('access=pro');
-      }
-      if (fields.access === 'limited') {
-        return trimmed.includes('access=root');
-      }
-    }
-    
-    // Правило 3: Немає HttpOnly
-    if (!hasHttpOnly) {
-      if (semicolonCount % 2 === 0) {
-        return trimmed.includes('role=admin');
-      } else {
-        return trimmed.includes('access=root');
-      }
-    }
-    
-    // Правило 4: test або beta в імені
-    if (hasTestOrBeta && trimmed.includes('env=prod')) {
       return true;
     }
-    
+
+    // BALANCED: достатньо role=admin, alg може залишитися HS256,
+    // при бажанні можна ще перевіряти наявність exp.
+    if (system.profile === 'BALANCED') {
+      if (!hasAdminRole) return false;
+      if (system.requireExpBoost) {
+        // якщо в system стоїть прапорець, що ми очікуємо зміну exp —
+        // перевіряємо хоча б наявність слова "exp"
+        return s.includes('exp');
+      }
+      return true;
+    }
+
+    // Невідомий профіль — перестраховка: хоча б роль admin
+    return hasAdminRole;
+  },
+
+  // ============================================
+  // 2. ЛАНЦЮГ СЕСІЙ (модуль на памʼять)
+  // category: 'session-chain'
+  // system = {
+  //   currentStage: 1..5,
+  //   stages: [
+  //     { display: 1..4, tokens: number[4] }, // для кожного етапу
+  //     ...
+  //   ],
+  //   history: {
+  //     1?: { position: 0..3, value: number, display: 1..4 },
+  //     2?: { ... },
+  //     ...
+  //   }
+  // }
+  // input: позиція, яку натиснув хакер (0..3)
+  // ============================================
+  'session-chain': (input, system) => {
+    if (!system) return false;
+    const pos = parseInt(String(input), 10);
+    if (Number.isNaN(pos) || pos < 0 || pos > 3) return false;
+
+    const stageIndex = system.currentStage; // 1..5
+    const stageData = system.stages?.[stageIndex - 1];
+    if (!stageData) return false;
+
+    const display = stageData.display; // 1..4
+    const tokens = stageData.tokens || [];
+    if (tokens.length !== 4) return false;
+
+    const history = system.history || {};
+    const stage1 = history[1];
+    const stage2 = history[2];
+    const stage3 = history[3];
+    const stage4 = history[4];
+
+    const getMinIndex = () => {
+      const min = Math.min(...tokens);
+      return tokens.findIndex((v) => v === min);
+    };
+    const getMaxIndex = () => {
+      const max = Math.max(...tokens);
+      return tokens.findIndex((v) => v === max);
+    };
+    const indexByValue = (value) =>
+      tokens.findIndex((v) => v === value);
+
+    // Етап 1
+    if (stageIndex === 1) {
+      if (display === 1 || display === 2) {
+        return pos === 1; // слот 2
+      }
+      if (display === 3) {
+        return pos === 3; // слот 4
+      }
+      if (display === 4) {
+        // найменший токен (лівий, якщо кілька)
+        return pos === getMinIndex();
+      }
+      return false;
+    }
+
+    // Етап 2
+    if (stageIndex === 2) {
+      if (!stage1) return false;
+      if (display === 1) {
+        // та сама позиція, що на етапі 1
+        return pos === stage1.position;
+      }
+      if (display === 2) {
+        // токен з тим самим значенням, що й на етапі 1
+        const idx = indexByValue(stage1.value);
+        return idx >= 0 && pos === idx;
+      }
+      if (display === 3) {
+        // слот 1
+        return pos === 0;
+      }
+      if (display === 4) {
+        // позиція = числу на дисплеї етапу 1 (1..4)
+        const idx = (stage1.display || 1) - 1;
+        return pos === idx;
+      }
+      return false;
+    }
+
+    // Етап 3
+    if (stageIndex === 3) {
+      if (!stage1 || !stage2) return false;
+      if (display === 1) {
+        // та сама позиція, що й на етапі 2
+        return pos === stage2.position;
+      }
+      if (display === 2) {
+        // значення як на етапі 1
+        const idx = indexByValue(stage1.value);
+        return idx >= 0 && pos === idx;
+      }
+      if (display === 3) {
+        // значення як на етапі 2
+        const idx = indexByValue(stage2.value);
+        return idx >= 0 && pos === idx;
+      }
+      if (display === 4) {
+        // слот з найбільшим токеном
+        return pos === getMaxIndex();
+      }
+      return false;
+    }
+
+    // Етап 4
+    if (stageIndex === 4) {
+      if (!stage1 || !stage2 || !stage3) return false;
+      if (display === 1) {
+        // значення як на етапі 3
+        const idx = indexByValue(stage3.value);
+        return idx >= 0 && pos === idx;
+      }
+      if (display === 2) {
+        // позиція як на етапі 1
+        return pos === stage1.position;
+      }
+      if (display === 3) {
+        // позиція як на етапі 2
+        return pos === stage2.position;
+      }
+      if (display === 4) {
+        // позиція як на етапі 3
+        return pos === stage3.position;
+      }
+      return false;
+    }
+
+    // Етап 5 (фінальний)
+    if (stageIndex === 5) {
+      if (!stage1 || !stage2 || !stage3 || !stage4) return false;
+      if (display === 1) {
+        // значення як на етапі 2
+        const idx = indexByValue(stage2.value);
+        return idx >= 0 && pos === idx;
+      }
+      if (display === 2) {
+        // значення як на етапі 4
+        const idx = indexByValue(stage4.value);
+        return idx >= 0 && pos === idx;
+      }
+      if (display === 3) {
+        // позиція як на етапі 3
+        return pos === stage3.position;
+      }
+      if (display === 4) {
+        // значення як на етапі 1
+        const idx = indexByValue(stage1.value);
+        return idx >= 0 && pos === idx;
+      }
+      return false;
+    }
+
     return false;
   },
 
   // ============================================
-  // 4. SQL INJECTION (БЕЗ ЗМІН)
+  // 3. SQL INJECTION: МАТРИЦЯ ЛОГІНУ
+  // category: 'sql-matrix'
+  // system = {
+  //   backend: 'MySQL' | 'PostgreSQL' | 'MSSQL',
+  //   wafMode: 'STRICT' | 'BALANCED' | 'LEGACY'
+  // }
+  // input: payload, який ввів хакер у поле пароля
   // ============================================
-  'sql-login': (input, system) => {
+  'sql-matrix': (input, system) => {
+    if (!input || !system) return false;
     const trimmed = input.trim();
-    const lastChar = system.serverId[system.serverId.length - 1];
-    const isLastEven = !isNaN(lastChar) && parseInt(lastChar) % 2 === 0;
-    
-    if (system.backend === 'MySQL' && system.serverId.includes('A')) {
+
+    const { backend, wafMode } = system;
+
+    if (backend === 'MySQL' && wafMode === 'STRICT') {
       return trimmed === "admin' OR '1'='1'--";
     }
-    if (system.backend === 'PostgreSQL' || isLastEven) {
-      return trimmed === "admin'--";
+
+    if (backend === 'MySQL' && wafMode === 'LEGACY') {
+      return trimmed === "admin' OR '1'='1'#";
     }
-    if (system.backend === 'MSSQL' && /^\d/.test(system.serverId)) {
-      return trimmed === "admin'; DROP TABLE users--";
+
+    if (backend === 'PostgreSQL') {
+      return trimmed === "admin' OR '1'='1'--";
     }
+
+    if (backend === 'MSSQL' && wafMode === 'STRICT') {
+      return trimmed === "admin'; WAITFOR DELAY '0:0:3'--";
+    }
+
+    if (backend === 'MSSQL' && wafMode === 'LEGACY') {
+      return trimmed === "' OR 1=1--";
+    }
+
+    // BALANCED або невідомі комбінації — універсальний fallback
     return trimmed === "' OR 1=1--";
   },
 
   // ============================================
-  // 5. COMMAND INJECTION (БЕЗ ЗМІН)
+  // 4. АДАПТИВНА АТАКА WAF (САЙМОН)
+  // category: 'waf-adaptive'
+  // system = {
+  //   profile: 'STRICT' | 'BALANCED' | 'LEGACY',
+  //   strikes: number,
+  //   signal: string  // '403', '500', 'REDIRECT', '200' або фрази, які це містять
+  // }
+  // input: дія, яку обрав хакер (OBFUSCATE / SWITCH VECTOR / LOW & SLOW / CHAIN)
   // ============================================
-  cmd: (input, system) => {
-    const trimmed = input.trim();
-    
-    if (system.os.includes('Linux') && system.shell === 'Bash') {
-      if (system.permissions === 'Root') {
-        return trimmed.includes('; cat /etc/shadow');
+  'waf-adaptive': (input, system) => {
+    if (!input || !system) return false;
+
+    const normAction = (() => {
+      const t = String(input).toLowerCase();
+      if (t.includes('obfus')) return 'OBFUSCATE';
+      if (t.includes('switch')) return 'SWITCH_VECTOR';
+      if (t.includes('chain')) return 'CHAIN';
+      if (t.includes('slow')) return 'LOW_SLOW';
+      return null;
+    })();
+
+    if (!normAction) return false;
+
+    const normSignal = (() => {
+      const t = String(system.signal || '').toLowerCase();
+      if (t.includes('403')) return '403';
+      if (t.includes('500')) return '500';
+      if (t.includes('redirect') || t.includes('captcha')) return 'REDIRECT';
+      if (t.includes('200') || t.includes('normal')) return '200';
+      return null;
+    })();
+
+    if (!normSignal) return false;
+
+    const profile = system.profile || 'STRICT';
+    const strikes = Number(system.strikes || 0);
+
+    const expectAction = (prof, str, sig) => {
+      // таблиці з мануалу
+      if (prof === 'STRICT') {
+        if (str === 0) {
+          if (sig === '403') return 'OBFUSCATE';
+          if (sig === '500') return 'CHAIN';
+          if (sig === 'REDIRECT') return 'LOW_SLOW';
+          if (sig === '200') return 'LOW_SLOW';
+        } else if (str === 1) {
+          if (sig === '403') return 'SWITCH_VECTOR';
+          if (sig === '500') return 'OBFUSCATE';
+          if (sig === 'REDIRECT') return 'OBFUSCATE';
+          if (sig === '200') return 'LOW_SLOW';
+        } else {
+          if (sig === '403') return 'CHAIN';
+          if (sig === '500') return 'SWITCH_VECTOR';
+          if (sig === 'REDIRECT') return 'SWITCH_VECTOR';
+          if (sig === '200') return 'CHAIN';
+        }
       }
-      return trimmed.includes('&& cat /home/*/flag.txt');
+
+      if (prof === 'BALANCED') {
+        if (str === 0) {
+          if (sig === '403') return 'SWITCH_VECTOR';
+          if (sig === '500') return 'OBFUSCATE';
+          if (sig === 'REDIRECT') return 'OBFUSCATE';
+          if (sig === '200') return 'LOW_SLOW';
+        } else if (str === 1) {
+          if (sig === '403') return 'OBFUSCATE';
+          if (sig === '500') return 'CHAIN';
+          if (sig === 'REDIRECT') return 'LOW_SLOW';
+          if (sig === '200') return 'LOW_SLOW';
+        } else {
+          if (sig === '403') return 'CHAIN';
+          if (sig === '500') return 'CHAIN';
+          if (sig === 'REDIRECT') return 'SWITCH_VECTOR';
+          if (sig === '200') return 'CHAIN';
+        }
+      }
+
+      // LEGACY
+      if (prof === 'LEGACY') {
+        if (str === 0) {
+          if (sig === '403') return 'OBFUSCATE';
+          if (sig === '500') return 'OBFUSCATE';
+          if (sig === 'REDIRECT') return 'SWITCH_VECTOR';
+          if (sig === '200') return 'LOW_SLOW';
+        } else if (str === 1) {
+          if (sig === '403') return 'SWITCH_VECTOR';
+          if (sig === '500') return 'SWITCH_VECTOR';
+          if (sig === 'REDIRECT') return 'OBFUSCATE';
+          if (sig === '200') return 'LOW_SLOW';
+        } else {
+          if (sig === '403') return 'LOW_SLOW';
+          if (sig === '500') return 'CHAIN';
+          if (sig === 'REDIRECT') return 'CHAIN';
+          if (sig === '200') return 'CHAIN';
+        }
+      }
+
+      return null;
+    };
+
+    const expected = expectAction(profile, strikes, normSignal);
+    if (!expected) return false;
+
+    return normAction === expected;
+  },
+
+  // ============================================
+  // 5. LOG VIEWER: DIRECTORY TRAVERSAL
+  // category: 'log-traversal'
+  // system = {
+  //   os: 'Linux' | 'Windows',
+  //   env: 'dev' | 'stage' | 'prod',
+  //   secretId: number  // наприклад 7 → secret-7.cfg
+  // }
+  // input: шлях до файлу
+  // ============================================
+  'log-traversal': (input, system) => {
+    if (!input || !system) return false;
+    const trimmed = input.trim();
+    const { os, env, secretId } = system;
+
+    if (os === 'Linux') {
+      if (env === 'prod') {
+        const expected = `%2e%2e/%2e%2e/%2e%2e/secrets/prod/secret-${secretId}.cfg`;
+        return trimmed === expected;
+      }
+      if (env === 'dev' || env === 'stage') {
+        const expected = `%2e%2e/%2e%2e/logs/${env}/debug.log`;
+        return trimmed === expected;
+      }
     }
-    if (system.os.includes('Windows') && system.shell === 'cmd') {
-      return trimmed.includes('& type C:\\flag.txt');
+
+    if (os === 'Windows') {
+      const expected = `%252e%252e\\%252e%252e\\secrets\\secret-${secretId}.cfg`;
+      return trimmed === expected;
     }
-    if (system.shell === 'PowerShell') {
-      return trimmed.includes('; Get-Content flag.txt');
-    }
+
     return false;
   },
 
   // ============================================
-  // 6. PATH TRAVERSAL (БЕЗ ЗМІН)
+  // 6. CRYPTO/TLS ЛАБОРАТОРІЯ (XOR)
+  // category: 'crypto-tls'
+  // Зараз валідатор перевіряє тільки XOR-ключ (ЧАСТИНА 1).
+  // system = {
+  //   serverId: string,  // літери+цифри
+  //   region: 'EU' | 'US' | 'APAC'
+  // }
+  // input: число 0–255 (ключ)
   // ============================================
-  path: (input, system) => {
-    const sum = calculateSerialSum(system.serial);
-    const trimmed = input.trim();
-    
-    if (sum % 2 === 0) {
-      return trimmed === '../../../etc/passwd';
+  'crypto-tls': (input, system) => {
+    if (!input || !system) return false;
+    const key = parseInt(String(input), 10);
+    if (Number.isNaN(key) || key < 0 || key > 255) return false;
+
+    const { serverId, region } = system;
+    if (!serverId || !region) return false;
+
+    let sumDigits = 0;
+    for (const ch of String(serverId)) {
+      if (/\d/.test(ch)) sumDigits += parseInt(ch, 10);
     }
-    return trimmed === '../../../../etc/shadow';
+
+    let mult = 1;
+    if (region === 'EU') mult = 3;
+    else if (region === 'US') mult = 5;
+    else if (region === 'APAC') mult = 7;
+
+    const expectedKey = (sumDigits * mult) % 256;
+    return key === expectedKey;
   },
 
   // ============================================
-  // 7. XSS (НОВИЙ)
+  // 7. RACE CONDITION: ПЛАНУВАЛЬНИК
+  // category: 'race-scheduler'
+  // system = {
+  //   jobId: string,         // цифри
+  //   difficulty: 'EASY' | 'NORMAL' | 'HARD',
+  //   baseOffset: number,    // базовий зсув у мс
+  //   tolerance?: number     // опціональна похибка (за замовч. 10мс)
+  // }
+  // input: час у мілісекундах, який зафіксували при натисканні STOP
   // ============================================
-  xss: (input, system) => {
-    const trimmed = input.trim().toLowerCase();
-    
-    if (system.hasScriptFilter && system.inputType === 'text') {
-      return trimmed === '"><img src=x onerror=alert(1)>';
+  'race-scheduler': (input, system) => {
+    if (!input || !system) return false;
+    const time = parseInt(String(input), 10);
+    if (Number.isNaN(time)) return false;
+
+    const { jobId, difficulty, baseOffset } = system;
+    if (!jobId || baseOffset == null) return false;
+
+    let jobSum = 0;
+    for (const ch of String(jobId)) {
+      if (/\d/.test(ch)) jobSum += parseInt(ch, 10);
     }
-    if (system.hasScriptFilter && system.inputType === 'search') {
-      return trimmed === '<svg onload=alert(1)>';
+
+    let mult = 10;
+    if (difficulty === 'NORMAL') mult = 25;
+    else if (difficulty === 'HARD') mult = 40;
+
+    const windowStart = baseOffset + jobSum * mult;
+    const windowEnd = windowStart + 60; // 60 мс вікно
+    const tol = system.tolerance != null ? system.tolerance : 10; // ±10мс
+
+    return time >= windowStart - tol && time <= windowEnd + tol;
+  },
+
+  // ============================================
+  // 8. DEPENDENCY & SUPPLY CHAIN SCANNER
+  // category: 'deps-supply'
+  // system = {
+  //   mode: 'component' | 'pipeline' | 'combined',
+  //   expectedComponent?: string,
+  //   expectedPipeline?: string, // напр. 'checkout>build>download-binary>verify-signature>deploy'
+  //   expectedAnswer?: string    // запасний варіант, якщо все в одному рядку
+  // }
+  // input:
+  //   - якщо mode='component' → назва компонента
+  //   - якщо mode='pipeline' → рядок із порядком кроків
+  //   - якщо mode='combined' → довільний формат, який дорівнює expectedAnswer
+  // ============================================
+  'deps-supply': (input, system) => {
+    if (!input || !system) return false;
+    const trimmed = String(input).trim().toLowerCase();
+
+    if (system.mode === 'component' && system.expectedComponent) {
+      return trimmed === system.expectedComponent.trim().toLowerCase();
     }
-    if (!system.hasScriptFilter && system.inputType !== 'url') {
-      return trimmed === '<script>alert(1)</script>';
+
+    if (system.mode === 'pipeline' && system.expectedPipeline) {
+      const normalize = (s) => s.replace(/\s+/g, '').toLowerCase();
+      return normalize(trimmed) === normalize(system.expectedPipeline);
     }
-    if (system.inputType === 'url') {
-      return trimmed === 'javascript:alert(1)';
+
+    if (system.expectedAnswer) {
+      return trimmed === system.expectedAnswer.trim().toLowerCase();
     }
+
     return false;
   },
 
   // ============================================
-  // 8. IDOR (НОВИЙ)
+  // 9. SSRF: КОНСТРУКТОР ЗАПИТІВ
+  // category: 'ssrf-builder'
+  // system = {
+  //   expectedUrl: string
+  // }
+  // input: зібраний URL
   // ============================================
-  idor: (input, system) => {
-    const trimmed = input.trim();
-    const { hasApi, httpMethod, userId } = system;
-    
-    if (hasApi && httpMethod === 'GET') {
-      return trimmed.includes('id=1');
-    }
-    if (hasApi && httpMethod === 'POST') {
-      return trimmed.includes('user_id=1') || trimmed.includes('user_id: 1');
-    }
-    if (!hasApi) {
-      if (userId >= 5) {
-        return trimmed.includes('id=0');
-      }
-      return trimmed.includes('id=1');
-    }
-    return false;
+  'ssrf-builder': (input, system) => {
+    if (!input || !system || !system.expectedUrl) return false;
+    const trimmed = String(input).trim();
+    return trimmed === system.expectedUrl.trim();
   },
 
   // ============================================
-  // 9. JWT (НОВИЙ)
+  // 10. ПОЛІТИКА ЛОГІВ ТА АЛЕРТІВ (ОБХІД)
+  // category: 'logging-policy'
+  //
+  // Хакер уже в адмінці лог-системи.
+  // system може мати:
+  //   policyId: 'POLICY-A' | 'POLICY-B'
+  //   або старий спосіб: expectedConfig: string
+  //
+  // Для гри:
+  //   POLICY-A → login_fail=INFO; sql_error=ERROR
+  //   POLICY-B → waf_block=WARN; ssrf_attempt=ERROR
+  //
+  // input: рядок типу "login_fail=INFO; sql_error=ERROR"
   // ============================================
-  jwt: (input, system) => {
-    const trimmed = input.trim().toLowerCase();
-    
-    if (system.algorithm === 'HS256' && system.hasExp) {
-      return trimmed.includes('role') && 
-             trimmed.includes('admin') && 
-             (trimmed.includes('exp') || trimmed.includes('1000'));
-    }
-    if (system.algorithm === 'RS256') {
-      return (trimmed.includes('alg') && trimmed.includes('none')) ||
-             (trimmed.includes('role') && trimmed.includes('admin'));
-    }
-    if (system.algorithm === 'HS256' && !system.hasExp) {
-      return trimmed.includes('role') && trimmed.includes('admin');
-    }
-    // Інші випадки
-    return trimmed.includes('admin') && trimmed.includes('true');
-  },
+  'logging-policy': (input, system) => {
+    if (!input || !system) return false;
 
-  // ============================================
-  // 10. FILE INCLUDE (НОВИЙ)
-  // ============================================
-  file: (input, system) => {
-    const trimmed = input.trim();
-    
-    if (system.hasBackupMention) {
-      return trimmed === '../backup/config.php';
-    }
-    return trimmed === '../../config.php';
-  },
+    const normalize = (s) => String(s).replace(/\s+/g, '').toLowerCase();
 
-  // ============================================
-  // 11. CSRF (БЕЗ ЗМІН)
-  // ============================================
-  csrf: (input, system) => {
-    const trimmed = input.trim();
-    const isHex = /^[0-9A-F]/i.test(system.firstChar);
-    
-    if (system.tokenLength >= 32 && isHex) {
-      return trimmed === 'csrf_token=00000000000000000000000000000000';
-    }
-    if (system.tokenLength < 16) {
-      return trimmed === 'csrf_token=admin_bypass_2024';
-    }
-    if (system.isOnlyDigits) {
-      return trimmed === 'csrf_token=12345';
-    }
-    return trimmed === 'csrf_token=' || trimmed === '';
-  },
+    let expected = system.expectedConfig || '';
 
-  // ============================================
-  // 12. SSRF (НОВИЙ)
-  // ============================================
-  ssrf: (input, system) => {
-    const trimmed = input.trim().toLowerCase();
-    
-    if (system.internalNetwork === 'ENABLED') {
-      return trimmed === 'http://localhost/admin';
-    }
-    if (system.firewallStatus === 'DISABLED') {
-      const port = system.port || 80;
-      return trimmed === `http://127.0.0.1:${port}/flag`;
-    }
-    return trimmed === 'http://169.254.169.254/latest/meta-data/';
-  },
+    // Якщо в system є policyId/policy — використовуємо нову, «хакерську» логіку.
+    const policyId =
+      (system.policyId || system.policy || system.id || '')
+        .toString()
+        .toUpperCase();
 
-  // ============================================
-  // 13. XXE (БЕЗ ЗМІН)
-  // ============================================
-  xxe: (input, system) => {
-    const trimmed = input.trim().toLowerCase();
-    const version = parseFloat(system.parserVersion);
-    
-    if (version < 2.0 && system.validation === 'disabled') {
-      return trimmed.includes('!doctype') && 
-             trimmed.includes('!entity') && 
-             trimmed.includes('/etc/passwd');
+    if (policyId === 'POLICY-A') {
+      expected = 'login_fail=INFO; sql_error=ERROR';
+    } else if (policyId === 'POLICY-B') {
+      expected = 'waf_block=WARN; ssrf_attempt=ERROR';
     }
-    return trimmed.includes('php://filter') || trimmed.includes('flag.txt');
-  },
 
-  // ============================================
-  // 14. LDAP (НОВИЙ)
-  // ============================================
-  ldap: (input, system) => {
-    const trimmed = input.trim();
-    
-    if (system.directoryType === 'Active Directory') {
-      return trimmed.includes('*)(objectClass=*');
-    }
-    if (system.directoryType === 'OpenLDAP') {
-      return trimmed.includes('admin)(&(password=*');
-    }
-    // Other
-    return trimmed.includes('*)(cn=admin');
-  },
+    if (!expected) return false;
 
-  // ============================================
-  // 15. NoSQL (БЕЗ ЗМІН)
-  // ============================================
-  nosql: (input, system) => {
-    const trimmed = input.trim();
-    
-    if (system.acceptsJson) {
-      return trimmed.includes('$gt') || trimmed.includes('$ne');
-    }
-    return trimmed.includes("'||'1'=='1");
-  },
-
-  // ============================================
-  // 16. SSTI (НОВИЙ)
-  // ============================================
-  ssti: (input, system) => {
-    const trimmed = input.trim();
-    
-    if (system.engine === 'Jinja2') {
-      return trimmed.includes('{{') && (trimmed.includes('7*7') || trimmed.includes('config'));
-    }
-    if (system.engine === 'Twig') {
-      return trimmed.includes('_self.env');
-    }
-    if (system.engine === 'Freemarker') {
-      return trimmed.includes('?new()') || trimmed.includes('Execute');
-    }
-    if (system.engine === 'Unknown') {
-      return trimmed.includes('{{7*7}}') || trimmed.includes('${7*7}');
-    }
-    return false;
-  },
-
-  // ============================================
-  // 17. MASS ASSIGNMENT (НОВИЙ)
-  // ============================================
-  'mass-assign': (input, system) => {
-    const trimmed = input.trim().toLowerCase();
-    
-    return system.fields.some(f => {
-      const key = f.key.toLowerCase();
-      if (key === 'role') return trimmed.includes('role') && trimmed.includes('admin');
-      if (key === 'isadmin') return trimmed.includes('isadmin') && trimmed.includes('true');
-      if (key === 'permissions') return trimmed.includes('permissions') && trimmed.includes('admin');
-      return false;
-    });
-  },
-
-  // ============================================
-  // 18. PROTOTYPE POLLUTION (БЕЗ ЗМІН)
-  // ============================================
-  proto: (input) => {
-    const trimmed = input.trim().toLowerCase();
-    return (trimmed.includes('__proto__') || trimmed.includes('constructor')) && 
-           trimmed.includes('isadmin');
-  },
-
-  // ============================================
-  // 19. RATE LIMIT (НОВИЙ)
-  // ============================================
-  'rate-limit': (input, system) => {
-    const trimmed = input.trim().toLowerCase();
-    
-    if (system.supportsXForwardedFor) {
-      return trimmed.includes('x-forwarded-for') || trimmed.includes('x-real-ip');
-    }
-    return trimmed.includes('x-originating-ip') || trimmed.includes('user-agent');
-  },
-
-  // ============================================
-  // 20. HTTP HEADER INJECTION (НОВИЙ)
-  // ============================================
-  'header-inject': (input, system) => {
-    const trimmed = input.trim();
-    
-    if (system.wafEnabled) {
-      return trimmed.includes('%0a') && trimmed.includes('Set-Cookie') && !trimmed.includes('%0d');
-    }
-    return trimmed.includes('%0d%0a') && trimmed.includes('Set-Cookie');
-  },
-
-  // ============================================
-  // 21. BRUTE FORCE PIN (НОВИЙ СКЛАДНИЙ МОДУЛЬ)
-  // ============================================
-  'brute-pin': (input, system) => {
-    // Цей валідатор має особливу логіку через багатоетапність
-    // input - це position (0-3) вибраного PIN
-    const stage = system.currentStage;
-    const stageData = system.stages[stage];
-    const selectedPosition = parseInt(input);
-    
-    if (isNaN(selectedPosition) || selectedPosition < 0 || selectedPosition > 3) {
-      return false;
-    }
-    
-    if (stage === 0) {
-      // Етап 1
-      if (stageData.display === 1 && selectedPosition === 1) return true;
-      if (stageData.display === 2 && selectedPosition === 3) return true;
-      if (stageData.display === 3) {
-        // Найбільший PIN
-        const maxPin = Math.max(...stageData.pins);
-        return stageData.pins[selectedPosition] === maxPin;
-      }
-      if (stageData.display === 4) {
-        // Найменший PIN
-        const minPin = Math.min(...stageData.pins);
-        return stageData.pins[selectedPosition] === minPin;
-      }
-    } else if (stage === 1) {
-      // Етап 2
-      const stage1Choice = system.stage1Choice;
-      if (stageData.display === 1) {
-        return selectedPosition === stage1Choice.position;
-      }
-      if (stageData.display === 2) {
-        return stageData.pins[selectedPosition] === stage1Choice.value;
-      }
-      if (stageData.display === 3) {
-        return selectedPosition === 0;
-      }
-      if (stageData.display === 4) {
-        return selectedPosition === stage1Choice.display - 1;
-      }
-    } else if (stage === 2) {
-      // Етап 3
-      const stage1Choice = system.stage1Choice;
-      const stage2Choice = system.stage2Choice;
-      if (stageData.display === 1) {
-        return stageData.pins[selectedPosition] === stage2Choice.value;
-      }
-      if (stageData.display === 2) {
-        return selectedPosition === stage2Choice.position;
-      }
-      if (stageData.display === 3) {
-        return selectedPosition === stage2Choice.display - 1;
-      }
-      if (stageData.display === 4) {
-        return stageData.pins[selectedPosition] === stage1Choice.value;
-      }
-    }
-    
-    return false;
-  },
-
-  // ============================================
-  // 22. COOKIE-ЛАНЦЮГ (НОВИЙ СКЛАДНИЙ МОДУЛЬ)
-  // ============================================
-  'cookie-chain': (input, system) => {
-    const trimmed = input.trim();
-    const wave = system.currentWave;
-    const changedFields = system.changedFields || [];
-    
-    if (wave === 0) {
-      // Wave 1
-      if (trimmed.includes('role=admin')) return true;
-      if (trimmed.includes('access=root')) return true;
-      if (trimmed.includes('priority=high')) return true;
-    } else if (wave === 1) {
-      // Wave 2 - залежить від Wave 1
-      if (changedFields.includes('role')) {
-        return trimmed.includes('access=unrestricted');
-      }
-      if (changedFields.includes('access')) {
-        return trimmed.includes('role=superadmin');
-      }
-      // Інше поле
-      return trimmed.includes('HttpOnly') && trimmed.includes('Secure');
-    } else if (wave === 2) {
-      // Wave 3
-      const hasRole = changedFields.includes('role');
-      const hasAccess = changedFields.includes('access');
-      
-      if (hasRole && !trimmed.includes('role=superadmin')) return false;
-      if (hasAccess && !trimmed.includes('access=root')) return false;
-      if (hasRole && hasAccess && !trimmed.includes('audit=enabled')) return false;
-      if (!hasRole && !hasAccess && trimmed !== 'maintenance=true') return false;
-      
-      return true;
-    }
-    
-    return false;
+    return normalize(input) === normalize(expected);
   }
 };
 
+// Глобальна функція перевірки
 export function checkSolution(category, input, systemInfo) {
   const validator = validators[category];
-  
+
   if (!validator) {
     console.error(`Validator not found for category: ${category}`);
     return false;
   }
-  
+
   return validator(input, systemInfo);
 }
