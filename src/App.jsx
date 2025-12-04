@@ -27,12 +27,10 @@ const App = () => {
     setGameState
   } = useGameState();
 
-  // ⬇ Локальний стан для вибору ролі/рівня
-  const [pendingRole, setPendingRole] = useState(null);   // null | 'hacker'
-  const [selectedLevel, setSelectedLevel] = useState(1);  // рівень, який вибрав гравець
-  const [currentLevel, setCurrentLevel] = useState(1);    // рівень поточного забігу
+  const [pendingRole, setPendingRole] = useState(null);
+  const [selectedLevel, setSelectedLevel] = useState(1);
+  const [currentLevel, setCurrentLevel] = useState(1);
 
-  // прогрес рівнів у localStorage
   const [maxUnlockedLevel, setMaxUnlockedLevel] = useState(() => {
     if (typeof window === 'undefined') return 1;
     const saved = window.localStorage.getItem('lf_max_level');
@@ -40,14 +38,12 @@ const App = () => {
     return Number.isNaN(n) || n < 1 ? 1 : n;
   });
 
-  // синхронізуємо зміни прогресу в localStorage
   useEffect(() => {
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('lf_max_level', String(maxUnlockedLevel));
     }
   }, [maxUnlockedLevel]);
 
-  // коли повертаємось у меню — скинути вибір ролі/рівня
   useEffect(() => {
     if (gameState === 'role-select') {
       setPendingRole(null);
@@ -55,7 +51,6 @@ const App = () => {
     }
   }, [gameState]);
 
-  // при перемозі хакера — відкриваємо наступний рівень (до максимуму 3)
   useEffect(() => {
     if (gameState === 'victory' && role === 'hacker') {
       setMaxUnlockedLevel((prev) => {
@@ -65,7 +60,6 @@ const App = () => {
     }
   }, [gameState, role, currentLevel]);
 
-  // таймер тільки для ХАКЕРА
   const timerState =
     role === 'hacker' && gameState === 'playing' ? 'playing' : 'idle';
 
@@ -75,20 +69,16 @@ const App = () => {
     300
   );
 
-  // ===================== РОУТІНГ МІЖ ЕКРАНАМИ =====================
+  // --------- ЕКРАНИ ---------
 
-  // 1. Екран вибору ролі + рівня (двокроковий)
   if (gameState === 'role-select') {
-    // Крок 1: обрати роль
     if (!pendingRole) {
       return (
         <RoleSelect
           onStartGame={(chosenRole) => {
             if (chosenRole === 'hacker') {
-              // Переходимо до вибору рівня
               setPendingRole('hacker');
             } else if (chosenRole === 'analyst') {
-              // Аналітику рівні не потрібні, просто запускаємо мануал
               setCurrentLevel(1);
               startGame('analyst');
             }
@@ -97,7 +87,6 @@ const App = () => {
       );
     }
 
-    // Крок 2: для хакера показуємо вибір рівня
     if (pendingRole === 'hacker') {
       return (
         <LevelSelect
@@ -106,8 +95,6 @@ const App = () => {
           onSelectLevel={setSelectedLevel}
           onStart={() => {
             setCurrentLevel(selectedLevel);
-            // Якщо твій useGameState вже вміє приймати level — клас.
-            // Якщо ні, другий аргумент просто буде проігнорований.
             startGame('hacker', selectedLevel);
             resetTimer();
           }}
@@ -117,7 +104,6 @@ const App = () => {
     }
   }
 
-  // 2. Хакер грає
   if (gameState === 'playing' && role === 'hacker') {
     return (
       <HackerView
@@ -136,16 +122,22 @@ const App = () => {
     );
   }
 
-  // 3. Аналітик — тільки мануал, без таймера/життів
+  // ⬇ ТУТ ГОЛОВНЕ ОНОВЛЕННЯ
   if (gameState === 'playing' && role === 'analyst') {
-    return <AnalystView />;
+    return (
+      <AnalystView
+        onExit={() => {
+          resetGame();
+        }}
+      />
+    );
   }
 
-  // 4. Екран перемоги
   if (gameState === 'victory') {
     return (
       <VictoryScreen
         timeUsed={300 - timeLeft}
+        onExit={() => resetGame()}
         lives={lives}
         formatTime={formatTime}
         onRestart={() => {
@@ -156,7 +148,6 @@ const App = () => {
     );
   }
 
-  // 5. Екран поразки
   if (gameState === 'defeat') {
     return (
       <DefeatScreen

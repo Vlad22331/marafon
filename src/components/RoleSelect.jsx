@@ -10,7 +10,7 @@ const RoleSelect = ({ onStartGame }) => {
           <div className="text-center mb-12">
             <h1 className="text-2xl md:text-3xl font-bold mb-4 flex items-center justify-center gap-3 tracking-[0.15em]">
               <Shield className="w-8 h-8" />
-              LAST FIREWALL: ПРОТОКОЛ OWASP
+              LAST FIREWALL
             </h1>
             <p className="text-xs text-green-300">ОБЕРИ СВОЮ РОЛЬ</p>
           </div>
@@ -41,12 +41,14 @@ const RoleSelect = ({ onStartGame }) => {
 
           <div className="mt-4 p-3 bg-black border border-green-700 text-[10px] text-green-300 text-left">
             <h3 className="font-bold mb-1">ПРАВИЛА ГРИ:</h3>
-            <ul className="space-y-1">
-              <li>• Кожна гра: 5 випадкових викликів з 20</li>
-              <li>• 5 хвилин на проходження</li>
-              <li>• 3 життя — 3 помилки</li>
-              <li>• Спілкуйтеся голосом або в чаті</li>
-            </ul>
+            <ul className="text-[10px] space-y-1 list-disc list-inside text-green-300">
+  <li>Оберіть ролі для двох гравців: ХАКЕР і АНАЛІТИК.</li>
+  <li>Після вибору ролі хакер обирає рівень:  
+      1-й — 3 задачі, 2-й — 5, 3-й — 7 (складність зростає).</li>
+  <li>На всю гру є 5 хвилин і 3 життя (3 помилки = поразка).</li>
+  <li>Спілкуйтесь голосом або в чаті: аналітик читає мануал, хакер виконує дії.</li>
+</ul>
+
           </div>
         </div>
       </div>

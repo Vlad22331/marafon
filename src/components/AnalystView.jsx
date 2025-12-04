@@ -2,9 +2,6 @@
 import React from 'react';
 import { getAllManualSections } from '../data/manualSections';
 
-/**
- * Маппінг кольорів для Tailwind (щоб класи компілювались)
- */
 const colorClasses = {
   white: 'text-white',
   'green-400': 'text-green-400',
@@ -41,36 +38,34 @@ const borderClasses = {
   'gray-700': 'border-gray-700'
 };
 
-/**
- * Спеціальний рендер для модуля WAF-ADAPTIVE (таблиці)
- */
+// Спеціальний блок для WAF-таблиці
 const WafMatrix = () => {
   const profiles = [
     {
       name: 'STRICT',
       rows: [
-        { reaction: '403 BLOCK', s0: 'OBFUSCATE',     s1: 'SWITCH VECTOR', s2: 'CHAIN' },
-        { reaction: '500 ERROR', s0: 'CHAIN',         s1: 'OBFUSCATE',     s2: 'SWITCH VECTOR' },
+        { reaction: '403 BLOCK', s0: 'OBFUSCATE', s1: 'SWITCH VECTOR', s2: 'CHAIN' },
+        { reaction: '500 ERROR', s0: 'CHAIN', s1: 'OBFUSCATE', s2: 'SWITCH VECTOR' },
         { reaction: 'REDIRECT CAPTCHA', s0: 'LOW & SLOW', s1: 'OBFUSCATE', s2: 'SWITCH VECTOR' },
-        { reaction: 'NORMAL 200', s0: 'LOW & SLOW',   s1: 'LOW & SLOW',    s2: 'CHAIN' }
+        { reaction: 'NORMAL 200', s0: 'LOW & SLOW', s1: 'LOW & SLOW', s2: 'CHAIN' }
       ]
     },
     {
       name: 'BALANCED',
       rows: [
-        { reaction: '403 BLOCK', s0: 'SWITCH VECTOR', s1: 'OBFUSCATE',     s2: 'CHAIN' },
-        { reaction: '500 ERROR', s0: 'OBFUSCATE',     s1: 'CHAIN',         s2: 'CHAIN' },
+        { reaction: '403 BLOCK', s0: 'SWITCH VECTOR', s1: 'OBFUSCATE', s2: 'CHAIN' },
+        { reaction: '500 ERROR', s0: 'OBFUSCATE', s1: 'CHAIN', s2: 'CHAIN' },
         { reaction: 'REDIRECT CAPTCHA', s0: 'OBFUSCATE', s1: 'LOW & SLOW', s2: 'SWITCH VECTOR' },
-        { reaction: 'NORMAL 200', s0: 'LOW & SLOW',   s1: 'LOW & SLOW',    s2: 'CHAIN' }
+        { reaction: 'NORMAL 200', s0: 'LOW & SLOW', s1: 'LOW & SLOW', s2: 'CHAIN' }
       ]
     },
     {
       name: 'LEGACY',
       rows: [
-        { reaction: '403 BLOCK', s0: 'OBFUSCATE',     s1: 'SWITCH VECTOR', s2: 'LOW & SLOW' },
-        { reaction: '500 ERROR', s0: 'OBFUSCATE',     s1: 'SWITCH VECTOR', s2: 'CHAIN' },
+        { reaction: '403 BLOCK', s0: 'OBFUSCATE', s1: 'SWITCH VECTOR', s2: 'LOW & SLOW' },
+        { reaction: '500 ERROR', s0: 'OBFUSCATE', s1: 'SWITCH VECTOR', s2: 'CHAIN' },
         { reaction: 'REDIRECT CAPTCHA', s0: 'SWITCH VECTOR', s1: 'OBFUSCATE', s2: 'CHAIN' },
-        { reaction: 'NORMAL 200', s0: 'LOW & SLOW',   s1: 'LOW & SLOW',    s2: 'CHAIN' }
+        { reaction: 'NORMAL 200', s0: 'LOW & SLOW', s1: 'LOW & SLOW', s2: 'CHAIN' }
       ]
     }
   ];
@@ -133,17 +128,12 @@ const WafMatrix = () => {
   );
 };
 
-/**
- * Компонент для рендерингу однієї секції мануалу
- */
 const ManualSection = ({ section }) => {
   const textColor = colorClasses[section.color] || 'text-green-400';
   const borderColor = borderClasses[section.borderColor] || 'border-blue-800';
 
-  // рекурсивний рендер правил будь-якої глибини (для всіх, крім WAF-таблиці)
   const renderRule = (rule, index, depth = 0) => {
     const key = `${section.category}-${depth}-${index}`;
-
     if (!rule) return null;
 
     if (typeof rule === 'string') {
@@ -172,36 +162,26 @@ const ManualSection = ({ section }) => {
 
     return (
       <li key={key} className="text-blue-200">
-        {hasCondition && (
-          <span className="font-semibold">
-            {rule.condition}
-          </span>
-        )}
+        {hasCondition && <span className="font-semibold">{rule.condition}</span>}
 
         {hasText && (
           <>
             {hasCondition && <br />}
-            <span className="ml-4">
-              {rule.text}
-            </span>
+            <span className="ml-4">{rule.text}</span>
           </>
         )}
 
         {hasPayload && (
           <>
             <br />
-            <code className={`ml-4 ${textColor} text-[9px]`}>
-              {rule.payload}
-            </code>
+            <code className={`ml-4 ${textColor} text-[9px]`}>{rule.payload}</code>
           </>
         )}
 
         {hasExtra && (
           <>
             <br />
-            <span className="ml-4 text-[9px]">
-              {rule.extra}
-            </span>
+            <span className="ml-4 text-[9px]">{rule.extra}</span>
           </>
         )}
 
@@ -216,25 +196,19 @@ const ManualSection = ({ section }) => {
     );
   };
 
-  // спеціальний випадок — модуль WAF як таблиці
   if (section.category === 'waf-adaptive') {
     return (
       <div className={`border ${borderColor} p-3`}>
-        <h3 className={`font-bold mb-2 ${textColor}`}>
-          {section.title}
-        </h3>
+        <h3 className={`font-bold mb-2 ${textColor}`}>{section.title}</h3>
 
-        {/* Перші кілька звичайних правил з описом модуля */}
         <ul className="space-y-1 mb-3">
           {section.rules.slice(0, 4).map((rule, index) =>
             renderRule(rule, index, 0)
           )}
         </ul>
 
-        {/* Табличне представлення відповідностей */}
         <WafMatrix />
 
-        {/* Завершальні правила (якщо є) */}
         {section.rules.length > 4 && (
           <ul className="space-y-1 mt-3">
             {section.rules.slice(4).map((rule, index) =>
@@ -248,9 +222,7 @@ const ManualSection = ({ section }) => {
 
   return (
     <div className={`border ${borderColor} p-3`}>
-      <h3 className={`font-bold mb-2 ${textColor}`}>
-        {section.title}
-      </h3>
+      <h3 className={`font-bold mb-2 ${textColor}`}>{section.title}</h3>
       <ul className="space-y-1">
         {section.rules.map((rule, index) => renderRule(rule, index, 0))}
       </ul>
@@ -258,32 +230,41 @@ const ManualSection = ({ section }) => {
   );
 };
 
-/**
- * Головний компонент - інтерфейс аналітика (мануал)
- */
-const AnalystView = () => {
+const AnalystView = ({ onExit }) => {
   const manualSections = getAllManualSections();
-  const moduleSections = manualSections.filter(
-    (sec) => sec.category !== 'general'
-  );
+  const moduleSections = manualSections.filter((sec) => sec.category !== 'general');
 
   return (
-    <div className="crt-flicker min-h-screen bg-black text-[#00b3ff] font-mono p-4 md:p-8">
-      <div className="crt max-w-4xl mx-auto border-4 border-[#00b3ff] p-4 md:p-6">
-        <div className="relative z-10">
-          {/* Header */}
-          <div className="flex flex-col mb-6 pb-3 border-b border-blue-800 gap-1">
+    <div className="crt-flicker h-screen bg-black text-[#00b3ff] font-mono">
+      <div className="crt max-w-4xl h-full mx-auto border-4 border-[#00b3ff] flex flex-col p-4 md:p-6">
+        {/* HEADER */}
+        <div className="flex items-center justify-between mb-4 pb-3 border-b border-blue-800">
+          <div>
             <h1 className="text-xl md:text-2xl font-bold tracking-[0.15em]">
               МАНУАЛ OWASP
             </h1>
             <p className="text-[10px] text-blue-300">
-              Аналітик має тільки правила. Про час і життя дбає хакер.
+              Аналітик читає мануал і керує діями хакера.
             </p>
           </div>
 
-          {/* Manual content */}
-          <div className="bg-black border-2 border-[#00b3ff] p-4 space-y-4 text-[10px] max-h-[70vh] overflow-y-auto">
-            <h2 className="text-sm font-bold mb-2 sticky top-0 bg-black pb-2">
+          {onExit && (
+            <button
+              type="button"
+              onClick={onExit}
+              className="px-3 py-1 text-[10px] border border-red-500 text-red-300 
+                         bg-black uppercase tracking-[0.25em]
+                         hover:bg-red-900/40 hover:text-red-100"
+            >
+              ВИЙТИ З МАНУАЛУ
+            </button>
+          )}
+        </div>
+
+        {/* CONTENT AREA (гнучка, зі скролом тільки тут) */}
+        <div className="flex-1 min-h-0">
+          <div className="bg-black border-2 border-[#00b3ff] p-4 space-y-4 text-[10px] h-full overflow-y-auto manual-scroll">
+            <h2 className="text-sm font-bold mb-2">
               ПРАВИЛА ДЛЯ МОДУЛІВ ({moduleSections.length} ТИПІВ)
             </h2>
 
@@ -291,11 +272,11 @@ const AnalystView = () => {
               <ManualSection key={index} section={section} />
             ))}
           </div>
+        </div>
 
-          {/* Warning */}
-          <div className="mt-4 bg-black border border-yellow-500 p-3 text-[10px] text-yellow-300">
-            ⚠ ТИ НЕ БАЧИШ ЕКРАН ХАКЕРА. СТАВ ЗАПИТАННЯ, ФІЛЬТРУЙ ІНФУ ТА ДАВАЙ ЧІТКІ ІНСТРУКЦІЇ.
-          </div>
+        {/* WARNING */}
+        <div className="mt-3 bg-black border border-yellow-500 p-3 text-[10px] text-yellow-300">
+          ⚠ ТИ НЕ БАЧИШ ЕКРАН ХАКЕРА. СТАВ ЗАПИТАННЯ, ФІЛЬТРУЙ ІНФУ ТА ДАВАЙ ЧІТКІ ІНСТРУКЦІЇ.
         </div>
       </div>
     </div>
