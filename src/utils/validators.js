@@ -427,9 +427,9 @@ export const validators = {
   //   jobId: string,         // цифри
   //   difficulty: 'EASY' | 'NORMAL' | 'HARD',
   //   baseOffset: number,    // базовий зсув у мс
-  //   tolerance?: number     // опціональна похибка (за замовч. 10мс)
+  //   tolerance?: number     // опціональна похибка (за замовч. 100мс)
   // }
-  // input: час у мілісекундах, який зафіксували при натисканні STOP
+  // input: час у мілісекундах (0–999), зафіксований при натисканні STOP
   // ============================================
   'race-scheduler': (input, system) => {
     if (!input || !system) return false;
@@ -439,21 +439,42 @@ export const validators = {
     const { jobId, difficulty, baseOffset } = system;
     if (!jobId || baseOffset == null) return false;
 
+    // 1) Сума цифр JOB_ID
     let jobSum = 0;
     for (const ch of String(jobId)) {
       if (/\d/.test(ch)) jobSum += parseInt(ch, 10);
     }
 
+    // 2) Множник за DIFFICULTY
     let mult = 10;
     if (difficulty === 'NORMAL') mult = 25;
     else if (difficulty === 'HARD') mult = 40;
 
-    const windowStart = baseOffset + jobSum * mult;
-    const windowEnd = windowStart + 60; // 60 мс вікно
-    const tol = system.tolerance != null ? system.tolerance : 10; // ±10мс
+    // 3) Обчислення вікна з урахуванням циклу 0–999
+    //   - спочатку "сирий" старт
+    //   - потім приводимо до 0..999
+    const windowStartRaw = baseOffset + jobSum * mult;
+    const windowStart = ((windowStartRaw % 1000) + 1000) % 1000; // 0..999
+    const windowEnd = (windowStart + 60) % 1000; // теж по колу
 
-    return time >= windowStart - tol && time <= windowEnd + tol;
+    const tol = system.tolerance != null ? system.tolerance : 100; // ±100мс за замовчуванням
+
+    // Допускаємо потрапляння в інтервал [start - tol, start + 60 + tol] по колу
+    const low = (windowStart - tol + 1000) % 1000;
+    const high = (windowStart + 60 + tol) % 1000;
+
+    const inRange = (t, a, b) => {
+      if (a <= b) {
+        // звичайний відрізок
+        return t >= a && t <= b;
+      }
+      // відрізок "через нуль": [a, 999] U [0, b]
+      return t >= a || t <= b;
+    };
+
+    return inRange(time, low, high);
   },
+
 
   // ============================================
   // 8. DEPENDENCY & SUPPLY CHAIN SCANNER

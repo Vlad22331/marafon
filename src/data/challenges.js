@@ -3,13 +3,15 @@ import { generateSerial, randomFrom } from '../utils/helpers';
 
 export const FULL_CHALLENGES = [
   // ============================================
-  // 1. JWT: ЕСКАЛАЦІЯ РОЛІ
+  // 1. JWT: ЕСКАЛАЦІЯ РОЛІ (середній)
   // ============================================
   {
     id: 'jwt-escalation-1',
     category: 'jwt-escalation',
+    difficulty: 2, // 1 = easy, 2 = medium, 3 = hard
     title: 'JWT: ескалація ролі',
-    description: 'Сконструюй JWT так, щоб отримати роль admin, використовуючи слабкі налаштування перевірки підпису.',
+    description:
+      'Сконструюй JWT так, щоб отримати роль admin, використовуючи слабкі налаштування перевірки підпису.',
     generateSystem: () => {
       const profile = randomFrom(['STRICT', 'BALANCED', 'LEGACY']);
       const serverId = generateSerial();
@@ -49,75 +51,98 @@ export const FULL_CHALLENGES = [
   },
 
   // ============================================
-  // 2. ЛАНЦЮГ СЕСІЙ (МОДУЛЬ НА ПАМʼЯТЬ)
+  // 2. ЛАНЦЮГ СЕСІЙ (МОДУЛЬ НА ПАМʼЯТЬ, важкий)
   // ============================================
   {
     id: 'session-chain-1',
     category: 'session-chain',
+    difficulty: 3, // важкий — тільки з 3 рівня
     title: 'Ланцюг сесій',
-    description: 'Пройди кілька етапів сесій, запамʼятовуючи вибрані токени та позиції.',
+    description:
+      'Пройди кілька етапів сесій, запамʼятовуючи вибрані токени та позиції.',
     generateSystem: () => {
+      // ОДНА базова четвірка токенів для всього модуля
+      const baseTokens = [
+        Math.floor(10 + Math.random() * 90),
+        Math.floor(10 + Math.random() * 90),
+        Math.floor(10 + Math.random() * 90),
+        Math.floor(10 + Math.random() * 90)
+      ];
+
+      const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+
       const stages = [];
       // Завжди 5 етапів, як у мануалі
       for (let i = 0; i < 5; i++) {
         const display = randomFrom([1, 2, 3, 4]);
-        const tokens = [
-          Math.floor(10 + Math.random() * 90),
-          Math.floor(10 + Math.random() * 90),
-          Math.floor(10 + Math.random() * 90),
-          Math.floor(10 + Math.random() * 90)
-        ];
+        // На кожному етапі — та сама четвірка значень, але в іншому порядку
+        const tokens = shuffle(baseTokens);
         stages.push({ display, tokens });
       }
 
       return {
-        stages,          // [{ display, tokens[4] }, ...]
+        stages, // [{ display, tokens[4] }, ...]
         currentStage: 1, // 1..5
-        history: {}      // буде заповнюватися у грі: {1:{position,value,display}, ...}
+        history: {} // буде заповнюватися у грі: {1:{position,value,display}, ...}
       };
     }
   },
 
   // ============================================
-  // 3. SQL INJECTION: МАТРИЦЯ ЛОГІНУ
+  // 3. SQL INJECTION: МАТРИЦЯ ЛОГІНУ (простий)
   // ============================================
   {
     id: 'sql-matrix-1',
     category: 'sql-matrix',
+    difficulty: 1,
     title: 'SQL Injection: матриця логіну',
-    description: 'Підбери payload для пароля залежно від типу БД та режиму WAF.',
+    description:
+      'Підбери payload для пароля залежно від типу БД та режиму WAF.',
     generateSystem: () => ({
       backend: randomFrom(['MySQL', 'PostgreSQL', 'MSSQL']),
       wafMode: randomFrom(['STRICT', 'BALANCED', 'LEGACY']),
-      database: randomFrom(['UserAuth_v2.3', 'AccountsDB_1.9', 'LegacyUsers_0.8']),
+      database: randomFrom([
+        'UserAuth_v2.3',
+        'AccountsDB_1.9',
+        'LegacyUsers_0.8'
+      ]),
       serverId: generateSerial()
     })
   },
 
   // ============================================
-  // 4. АДАПТИВНА АТАКА WAF (САЙМОН)
+  // 4. АДАПТИВНА АТАКА WAF (важкий)
   // ============================================
   {
     id: 'waf-adaptive-1',
     category: 'waf-adaptive',
+    difficulty: 3,
     title: 'Адаптивна атака WAF',
-    description: 'Підбери правильну тактику атаки відповідно до реакції WAF.',
+    description:
+      'Підбери правильну тактику атаки відповідно до реакції WAF.',
     generateSystem: () => ({
       profile: randomFrom(['STRICT', 'BALANCED', 'LEGACY']),
       strikes: randomFrom([0, 1, 2]),
       // Один крок "Саймона" за спробу
-      signal: randomFrom(['403 BLOCK', '500 ERROR', 'REDIRECT CAPTCHA', 'NORMAL 200'])
+      signal: randomFrom([
+        '403 BLOCK',
+        '500 ERROR',
+        'REDIRECT CAPTCHA',
+        'NORMAL 200'
+      ])
     })
   },
 
   // ============================================
-  // 5. LOG VIEWER: DIRECTORY TRAVERSAL
+  // 5. LOG VIEWER: DIRECTORY TRAVERSAL (середній)
   // ============================================
   {
     id: 'log-traversal-1',
     category: 'log-traversal',
+    difficulty: 2,
     title: 'Log Viewer: directory traversal',
-    description: 'Сконструюй шлях до секретного файлу через обхід директорій.',
+    description:
+      'Сконструюй шлях до секретного файлу через обхід директорій.',
     generateSystem: () => {
       const os = randomFrom(['Linux', 'Windows']);
       const env = randomFrom(['dev', 'stage', 'prod']);
@@ -127,21 +152,24 @@ export const FULL_CHALLENGES = [
         os,
         env,
         secretId,
-        basePath: os === 'Linux'
-          ? '/var/www/app/logs/viewer/'
-          : 'C:\\inetpub\\app\\logs\\viewer\\'
+        basePath:
+          os === 'Linux'
+            ? '/var/www/app/logs/viewer/'
+            : 'C:\\inetpub\\app\\logs\\viewer\\'
       };
     }
   },
 
   // ============================================
-  // 6. CRYPTO/TLS ЛАБОРАТОРІЯ (XOR-ЧАСТИНА)
+  // 6. CRYPTO/TLS ЛАБОРАТОРІЯ (середній)
   // ============================================
   {
     id: 'crypto-tls-1',
     category: 'crypto-tls',
+    difficulty: 2,
     title: 'Crypto/TLS лабораторія',
-    description: 'Обчисли XOR-ключ на основі SERVER ID та REGION.',
+    description:
+      'Обчисли XOR-ключ на основі SERVER ID та REGION.',
     generateSystem: () => ({
       serverId: generateSerial(),
       region: randomFrom(['EU', 'US', 'APAC']),
@@ -151,29 +179,33 @@ export const FULL_CHALLENGES = [
   },
 
   // ============================================
-  // 7. RACE CONDITION: ПЛАНУВАЛЬНИК
+  // 7. RACE CONDITION: ПЛАНУВАЛЬНИК (важкий)
   // ============================================
   {
     id: 'race-scheduler-1',
     category: 'race-scheduler',
+    difficulty: 3,
     title: 'Race Condition: планувальник',
     description: 'Вирахуй час вікна гонки й зупини процес у правильний момент.',
     generateSystem: () => ({
       jobId: String(Math.floor(1000 + Math.random() * 9000)), // 4-значний ID
       difficulty: randomFrom(['EASY', 'NORMAL', 'HARD']),
       baseOffset: randomFrom([100, 200, 300, 400, 500]),
-      tolerance: 10 // похибка в мс
+      tolerance: 100 // тепер похибка 100 мс
     })
   },
 
+
   // ============================================
-  // 8. DEPENDENCY & SUPPLY CHAIN SCANNER
+  // 8. DEPENDENCY & SUPPLY CHAIN SCANNER (середній)
   // ============================================
   {
     id: 'deps-supply-1',
     category: 'deps-supply',
+    difficulty: 2,
     title: 'Dependency & Supply Chain Scanner',
-    description: 'Знайди вразливу залежність або небезпечний порядок кроків CI/CD.',
+    description:
+      'Знайди вразливу залежність або небезпечний порядок кроків CI/CD.',
     generateSystem: () => {
       // Два типи сценаріїв: тільки компонент або тільки pipeline
       const scenarioType = randomFrom(['component', 'pipeline']);
@@ -185,6 +217,7 @@ export const FULL_CHALLENGES = [
           'xstream 1.4.13',
           'spring-boot 2.5.0'
         ];
+        // Припустимо, що вразливий саме xstream 1.4.13
         const expectedComponent = 'xstream 1.4.13';
 
         return {
@@ -210,20 +243,25 @@ export const FULL_CHALLENGES = [
         vulnId: 'VULN-SUPPLY-001',
         dependencies: [],
         pipeline: pipelineSteps,
-        expectedPipeline: 'checkout>build>download-binary>verify-signature>deploy'
+        // Очікуємо, що гравець введе кроки в такому форматі
+        expectedPipeline:
+          'checkout>build>download-binary>verify-signature>deploy'
       };
     }
   },
 
   // ============================================
-  // 9. SSRF: КОНСТРУКТОР ЗАПИТІВ
+  // 9. SSRF: КОНСТРУКТОР ЗАПИТІВ (простий)
   // ============================================
   {
     id: 'ssrf-builder-1',
     category: 'ssrf-builder',
+    difficulty: 1,
     title: 'SSRF: конструктор запитів',
-    description: 'Сконструюй URL, який дістанеться внутрішнього ресурсу, обходячи фаєрвол.',
+    description:
+      'Сконструюй URL, який дістанеться внутрішнього ресурсу, обходячи фаєрвол.',
     generateSystem: () => {
+      // Кілька заготовлених сценаріїв
       const scenarios = [
         {
           networkProfile: 'INTERNAL',
@@ -253,38 +291,32 @@ export const FULL_CHALLENGES = [
   },
 
   // ============================================
-  // 10. ПОЛІТИКА ЛОГІВ ТА АЛЕРТІВ (ХАКЕР)
+  // 10. ПОЛІТИКА ЛОГІВ ТА АЛЕРТІВ (простий)
   // ============================================
   {
     id: 'logging-policy-1',
     category: 'logging-policy',
+    difficulty: 1,
     title: 'Політика логів та алертів',
     description:
-      'Ти вже в адмінці лог-системи. Зміни політику логів так, щоб атака пройшла максимально тихо й SOC не помітив критичні події.',
+      'Налаштуй логування та алерти так, щоб атака не пройшла непоміченою.',
     generateSystem: () => {
+      // Два прості сценарії з фіксованими відповідями
       const scenarios = [
         {
           policyId: 'POLICY-A',
-          scenario:
-`Атакувальник перебирає паролі (login_fail), потім робить SQL інʼєкцію (sql_error).
-Твоя ціль — так налаштувати політику, щоб SOC не отримав критичний ALERT.`,
+          scenario: `Атакувальник перебирає паролі (login_fail), потім робить SQL інʼєкцію (sql_error).
+Потрібно, щоб обидва етапи були помітні та підняли тривогу.`,
           events: ['login_fail', 'sql_error'],
-          // хакерська, занижена політика:
-          //   - login_fail тільки INFO
-          //   - sql_error без ALERT
-          // формат: event=LEVEL[+ALERT]
-          expectedConfig: 'login_fail=INFO; sql_error=ERROR'
+          // Формат умовний, але стабільний: event=LEVEL[+ALERT]
+          expectedConfig: 'login_fail=WARN;sql_error=ERROR+ALERT'
         },
         {
           policyId: 'POLICY-B',
-          scenario:
-`Атакувальник спочатку ловить блоки від WAF (waf_block), потім запускає SSRF (ssrf_attempt).
-Твоя ціль — прибрати ALERT зі спроб SSRF, щоб їх не підняли як критичний інцидент.`,
+          scenario: `Атакувальник намагається обійти WAF (waf_block), потім виконує SSRF (ssrf_attempt).
+SSRF має завжди викликати ALARM.`,
           events: ['waf_block', 'ssrf_attempt'],
-          // хакерська політика:
-          //   - waf_block лишається WARN
-          //   - ssrf_attempt тільки ERROR без ALERT
-          expectedConfig: 'waf_block=WARN; ssrf_attempt=ERROR'
+          expectedConfig: 'waf_block=WARN;ssrf_attempt=ERROR+ALERT'
         }
       ];
 
@@ -293,6 +325,28 @@ export const FULL_CHALLENGES = [
   }
 ];
 
+// --------------------------------------------
+// ЛОГІКА РІВНІВ
+// --------------------------------------------
+
+const LEVEL_CONFIG = {
+  1: { count: 3, maxDifficulty: 1 }, // тільки прості, 3 задачі
+  2: { count: 5, maxDifficulty: 2 }, // прості + середні, 5 задач
+  3: { count: 7, maxDifficulty: 3 }  // всі включно з важкими, 7 задач
+};
+
+export function getChallengesForLevel(level = 1) {
+  const cfg = LEVEL_CONFIG[level] || LEVEL_CONFIG[1];
+
+  const pool = FULL_CHALLENGES.filter(
+    (ch) => (ch.difficulty || 1) <= cfg.maxDifficulty
+  );
+
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, cfg.count);
+}
+
+// Залишаємо стару функцію для сумісності (якщо десь ще використовується)
 export function getRandomChallenges(count = 5) {
   const shuffled = [...FULL_CHALLENGES].sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count);
